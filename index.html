@@ -306,7 +306,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 
     <dialog id="privacyDialog">
-      <div class="dialog-header"><div><p class="eyebrow">PRIVACY CONTROLS</p><h2>Your calendar, your call.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">PRIVACY CONTROLS</p><h2>Your calendar, your call.</h2></div><button type="button" class="close-dialog" commandfor="privacyDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Choose how much detail this group shares when calendars are imported. Busy times are always just blocks of time until you opt in to more.</p>
       <div class="privacy-options">
         <label class="privacy-option active"><input type="radio" name="privacy" value="busy" checked /><span class="radio"></span><span><strong>Busy / free only</strong><small>Show available time blocks without event names or locations.</small></span></label>
@@ -318,7 +318,7 @@
     </dialog>
 
     <dialog id="calendarDialog">
-      <div class="dialog-header"><div><p class="eyebrow">OPTIONAL INTEGRATION</p><h2>Connect a calendar.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">OPTIONAL INTEGRATION</p><h2>Connect a calendar.</h2></div><button type="button" class="close-dialog" commandfor="calendarDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Import busy times automatically, or paste a read-only calendar link. Waddle only ever reads — it never edits your events.</p>
       <div class="integration-option">
         <div class="integration-icon google">G</div>
@@ -340,7 +340,7 @@
     </dialog>
 
     <dialog id="accountDialog">
-      <div class="dialog-header"><div><p class="eyebrow">YOUR ACCOUNT</p><h2 id="accountTitle">Keep your plans together.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">YOUR ACCOUNT</p><h2 id="accountTitle">Keep your plans together.</h2></div><button type="button" class="close-dialog" commandfor="accountDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy" id="accountCopy">Sign in or create a free account to keep your groups and availability wherever you plan.</p>
       <div class="account-status"><span class="account-status-dot" id="accountStatusDot"></span><div><strong id="accountStatus">Not signed in</strong><small id="accountStatusDetail">Your local planner session is active.</small></div></div>
       <button class="google-button" id="googleSignInButton"><span class="google-logo">G</span> Continue with Google</button>
@@ -381,7 +381,7 @@
     </dialog>
 
     <dialog id="tentativePlanDialog">
-      <div class="dialog-header"><div><p class="eyebrow" id="planDialogEyebrow">NEW PLAN</p><h2>What's the plan?</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow" id="planDialogEyebrow">NEW PLAN</p><h2>What's the plan?</h2></div><button type="button" class="close-dialog" commandfor="tentativePlanDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Set the date and time now, or make it tentative: the plan is on, and the group votes on when.</p>
       <form id="tentativePlanForm">
         <p class="plan-when" id="planWhen" hidden></p>
@@ -425,7 +425,7 @@
     </dialog>
 
     <dialog id="peopleDialog">
-      <div class="dialog-header"><div><p class="eyebrow">YOUR CIRCLE</p><h2>Friends and groups</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">YOUR CIRCLE</p><h2>Friends and groups</h2></div><button type="button" class="close-dialog" commandfor="peopleDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Share the link so friends can add their own times, or add a placeholder for someone you’ll chase later.</p>
       <label class="field-label" for="inviteLink">Invite link</label>
       <div class="copy-row"><input class="text-input" id="inviteLink" readonly /><button class="outline-button" id="copyInviteLink" type="button">Copy</button></div>
@@ -468,7 +468,7 @@
     </dialog>
 
     <dialog id="friendsDialog" class="wide-dialog">
-      <div class="dialog-header"><div><p class="eyebrow">FRIENDS</p><h2>Your people, one by one.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">FRIENDS</p><h2>Your people, one by one.</h2></div><button type="button" class="close-dialog" commandfor="friendsDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Friends don't need a group. Add someone by email or phone number, see what they choose to share, and plan a 1-on-1.</p>
       <div id="friendsPanel">
         <div id="friendsSignedOut" hidden>
@@ -506,7 +506,7 @@
     </dialog>
 
     <dialog id="profileDialog">
-      <div class="dialog-header"><div><p class="eyebrow">YOUR PROFILE</p><h2>How friends see you.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">YOUR PROFILE</p><h2>How friends see you.</h2></div><button type="button" class="close-dialog" commandfor="profileDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Add a photo and a name so your friends know whose schedule they’re comparing.</p>
       <form id="profileForm">
         <div class="profile-editor">
@@ -522,7 +522,7 @@
     </dialog>
 
     <dialog id="ideaDialog">
-      <div class="dialog-header"><div><p class="eyebrow" id="ideaDialogEyebrow">NEW IDEA</p><h2 id="ideaDialogTitle">What sounds good?</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow" id="ideaDialogEyebrow">NEW IDEA</p><h2 id="ideaDialogTitle">What sounds good?</h2></div><button type="button" class="close-dialog" commandfor="ideaDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <form id="ideaForm">
         <label class="field-label" for="ideaTitle">Idea</label>
         <input class="text-input" id="ideaTitle" placeholder="Slow morning brunch" required maxlength="80" />
@@ -545,7 +545,7 @@
     </dialog>
 
     <dialog id="settingsDialog">
-      <div class="dialog-header"><div><p class="eyebrow">SETTINGS</p><h2>How this planner works.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">SETTINGS</p><h2>How this planner works.</h2></div><button type="button" class="close-dialog" commandfor="settingsDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="field-label" id="paletteLabel">Colour</p>
       <div class="palette-picker" id="palettePicker" role="radiogroup" aria-labelledby="paletteLabel"></div>
       <p class="field-label" id="appearanceLabel">Appearance</p>
@@ -587,7 +587,7 @@
     </dialog>
 
     <dialog id="sharingDialog">
-      <div class="dialog-header"><div><p class="eyebrow">WHO SEES WHAT</p><h2>Your calendar, your call.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">WHO SEES WHAT</p><h2>Your calendar, your call.</h2></div><button type="button" class="close-dialog" commandfor="sharingDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Choose what friends and groups can see. Waddle also uses server services to check calendar availability for sync and booking links.</p>
       <label class="field-label" for="shareFriendsDefault">Friends see</label>
       <select class="text-input" id="shareFriendsDefault"></select>
@@ -609,7 +609,7 @@
     </dialog>
 
     <dialog id="friendProfileDialog">
-      <div class="dialog-header"><div><p class="eyebrow">FRIEND PROFILE</p><h2 id="friendProfileName">Your friend</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">FRIEND PROFILE</p><h2 id="friendProfileName">Your friend</h2></div><button type="button" class="close-dialog" commandfor="friendProfileDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <div class="friend-profile-summary"><span class="avatar avatar-lilac" id="friendProfileAvatar" aria-hidden="true"></span><div><strong id="friendHangoutCount">0 times together</strong><small>Counts plans after they end when you both RSVP Yes.</small></div></div>
       <p class="eyebrow">TIMES TOGETHER</p>
       <div class="friend-hangout-list" id="friendHangoutList"></div>
@@ -617,7 +617,7 @@
     </dialog>
 
     <dialog id="friendCalendarDialog" class="wide-dialog">
-      <div class="dialog-header"><div><p class="eyebrow">FRIEND</p><h2 id="friendCalendarTitle">Calendar</h2></div><div class="dialog-header-actions"><button class="primary-button small" type="button" id="friendPlanButton"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg> Plan 1-on-1</button><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div></div>
+      <div class="dialog-header"><div><p class="eyebrow">FRIEND</p><h2 id="friendCalendarTitle">Calendar</h2></div><div class="dialog-header-actions"><button class="primary-button small" type="button" id="friendPlanButton"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg> Plan 1-on-1</button><button type="button" class="close-dialog" commandfor="friendCalendarDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div></div>
       <div class="week-switcher friend-week">
         <button id="friendPrevWeek" aria-label="Previous week">‹</button>
         <strong id="friendWeekLabel">This week</strong>
@@ -629,7 +629,7 @@
     </dialog>
 
     <dialog id="bookingDialog" class="wide-dialog">
-      <div class="dialog-header"><div><p class="eyebrow">BOOKING LINK</p><h2>Let people book time with you.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">BOOKING LINK</p><h2>Let people book time with you.</h2></div><button type="button" class="close-dialog" commandfor="bookingDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">One link for work or anyone outside your friend groups. They only ever see open times — never your events or what you're doing. No account needed on their side.</p>
 
       <div id="bookingSignedOut" hidden>
@@ -707,7 +707,7 @@
     </dialog>
 
     <dialog id="groupsDialog">
-      <div class="dialog-header"><div><p class="eyebrow">YOUR GROUPS</p><h2>Everywhere you plan.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">YOUR GROUPS</p><h2>Everywhere you plan.</h2></div><button type="button" class="close-dialog" commandfor="groupsDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <div class="group-list" id="groupList"></div>
       <p class="form-hint" id="groupsHint"></p>
       <form id="newGroupForm">
@@ -725,7 +725,7 @@
     </dialog>
 
     <dialog id="blockedDialog">
-      <div class="dialog-header"><div><p class="eyebrow">ALWAYS BUSY</p><h2>Times you're never free.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">ALWAYS BUSY</p><h2>Times you're never free.</h2></div><button type="button" class="close-dialog" commandfor="blockedDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Block the same hours every week in one go. Your groups, friends and booking link see them as busy, never the label.</p>
       <p class="field-label">Quick add</p>
       <div class="preset-row" id="blockedPresets"></div>
@@ -747,7 +747,7 @@
     </dialog>
 
     <dialog id="activityDialog">
-      <div class="dialog-header"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>What changed.</h2></div><button class="close-dialog" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog-header"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>What changed.</h2></div><button type="button" class="close-dialog" commandfor="activityDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <div class="push-card" id="pushCard" hidden>
         <div><strong id="pushTitle">Turn on notifications</strong><small id="pushDetail"></small>
           <label class="detail-toggle weekly-row" id="weeklyRow" hidden><input type="checkbox" id="weeklyToggle" /> Thursdays: “Who's free this weekend?”</label></div>

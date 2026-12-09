@@ -1301,7 +1301,7 @@ function renderBestTime(plan, candidates) {
   const best = plan.chosen ? null : suggestBestTime(scored, { memberCount: members.length });
   box.hidden = !best;
   if (!best) {
-    box.innerHTML = "";
+    box.replaceChildren();
     return;
   }
   box.innerHTML = `<span class="best-time-icon">${svgIcon("sparkle")}</span>
@@ -1391,11 +1391,13 @@ $("commentText").addEventListener("keydown", (event) => {
   }
 });
 
-$("commentText").addEventListener("input", (event) => {
-  const field = event.target;
-  field.style.height = "";
-  field.style.height = `${Math.min(field.scrollHeight, 140)}px`;
-});
+if (!CSS.supports("field-sizing", "content")) {
+  $("commentText").addEventListener("input", (event) => {
+    const field = event.target;
+    field.style.height = "";
+    field.style.height = `${Math.min(field.scrollHeight, 140)}px`;
+  });
+}
 
 /** Suggested windows plus any time someone has voted for, most votes first (five, or `all`). */
 function timeOptionsForPlan(plan, { all = false } = {}) {
@@ -2202,8 +2204,8 @@ const openDialog = (dialog) => {
   else dialog.setAttribute("open", "");
 };
 
-for (const button of document.querySelectorAll(".close-dialog")) {
-  button.addEventListener("click", () => button.closest("dialog").close());
+if (!("commandForElement" in HTMLButtonElement.prototype)) {
+  import("https://esm.run/invokers-polyfill");
 }
 
 const bookingOwner = initBookingOwner({
@@ -3555,7 +3557,7 @@ async function openFriendProfile(friendId) {
   $("friendProfileName").textContent = match.party.name;
   $("friendProfileAvatar").textContent = initialsFor(match.party.name);
   $("friendHangoutCount").textContent = "Loading your plans…";
-  $("friendHangoutList").innerHTML = "";
+  $("friendHangoutList").replaceChildren();
   openDialog(dialogs.friendProfile);
   await loadRemoteGroups();
   if (profileFriend?.id !== friendId || !dialogs.friendProfile.open) return;
@@ -5022,7 +5024,7 @@ function renderFreeTogether(view, week) {
   const box = $("freeTogether");
   const first = view.name.split(" ")[0];
   if (view.loading) {
-    box.innerHTML = "";
+    box.replaceChildren();
     return;
   }
   if (!view.events) {
@@ -5226,7 +5228,7 @@ function renderFreeNow() {
     .filter(({ presence }) => presence && new Date(presence.until) > now);
   strip.hidden = !free.length;
   if (!free.length) {
-    strip.innerHTML = "";
+    strip.replaceChildren();
     return;
   }
   strip.innerHTML = `<span class="free-now-label"><span class="status-dot" aria-hidden="true"></span>Free now</span>${free

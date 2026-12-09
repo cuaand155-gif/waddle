@@ -684,7 +684,7 @@ section.free-now::-webkit-scrollbar{display:none}
 .comment-delete:hover{color:var(--danger)}
 .comment-more{margin:0 auto 2px 0}
 .comment-form{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
-.comment-form textarea{resize:none;min-height:40px;font-size:12px;line-height:1.4}
+.comment-form textarea{field-sizing:content;height:auto;resize:none;min-height:40px;max-height:140px;font-size:12px;line-height:1.4}
 .comment-form .outline-button{flex:none;padding:11px 14px}
 @media(hover:none){.comment-delete{opacity:1}}
 @media(max-width:620px){.best-time{flex-wrap:wrap}.best-time .primary-button{width:100%}}
