@@ -25,6 +25,7 @@ export const FAKE_USERS = {
 const KEYS = {
   workspaces: ["slug"],
   sharing_settings: ["user_id"],
+  friend_upkeep: ["user_id"],
   presence: ["user_id"],
   google_tokens: ["user_id"],
   calendar_shares: ["owner_id", "viewer_id"],

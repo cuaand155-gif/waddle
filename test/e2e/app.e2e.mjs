@@ -1900,6 +1900,40 @@ describe("friends without a group", () => {
     await page.locator("#friendCalendarDialog").waitFor();
   });
 
+  browserTest("private friend notes and follow-ups: only in your own row, and 'Stay in touch' lists what's due", { db: true, signedIn: true }, async ({ page, go }) => {
+    await go("/");
+    assert.equal(await page.locator("#upkeepToday").isHidden(), true, "nothing to show yet");
+    await page.locator("#friendsButton").click();
+    await page.locator('#friendList [data-view-profile="' + SAM + '"]').click();
+    await page.locator("#upkeepForm").waitFor();
+    await page.fill("#upkeepNote", "Started a new job at the library");
+    await page.fill("#upkeepInterests", "climbing, ramen");
+    await page.selectOption("#upkeepBirthMonth", "2");
+    await page.fill("#upkeepBirthDay", "29");
+    await page.selectOption("#upkeepCadence", "monthly");
+    await page.locator("#upkeepSave").click();
+    await toastSays(page, /Only you can see this/);
+    await page.fill("#followUpText", "Ask how the first week went");
+    await page.locator("#followUpAdd").click();
+    await page.locator("#followUpList li", { hasText: "Ask how the first week went" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+
+    await page.locator("#upkeepToday").waitFor();
+    assert.match(await page.locator("#upkeepList").innerText(), /Ask how the first week went[\s\S]*A follow-up you set for Sam Rivera/);
+    await page.locator("[data-upkeep-done]").click();
+    await page.waitForFunction(() => document.querySelector("#upkeepToday").hidden);
+
+    // Kept in your own row (friend_upkeep) and on this device; never in a group.
+    await page.waitForFunction(() => /first week went/.test(JSON.stringify(JSON.parse(localStorage.getItem("fake-db") || "{}").friend_upkeep || [])));
+    const row = await page.evaluate(() => JSON.parse(localStorage.getItem("fake-db")).friend_upkeep[0]);
+    assert.equal(row.user_id, ALEXI);
+    assert.equal(row.upkeep.people[SAM].note, "Started a new job at the library");
+    assert.deepEqual(row.upkeep.people[SAM].birthday, { month: 2, day: 29 });
+    const groups = await (await fetch(`${state.dbBase}/__fake-db`)).text();
+    assert.doesNotMatch(groups, /new job at the library|first week went/, "never in any group");
+  });
+
   browserTest("the Friends page: a request by phone number, accepted by the person with that number", { signedIn: true }, async ({ page, go, open }) => {
     await go("/");
     await page.locator("#friendsButton").click();

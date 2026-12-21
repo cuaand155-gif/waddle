@@ -77,6 +77,7 @@ import { FREE_LENGTHS, createPresenceStore, freeUntil } from "./lib/presence.js"
 import { DEMO_SLUG, checklistSteps, placeholderName, showChecklist } from "./lib/checklist.js";
 import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./lib/appearance.js";
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
+import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
@@ -254,6 +255,11 @@ const friendStore = supabaseClient ? createFriendStore(supabaseClient) : null;
 const friends = { rows: [], profiles: {}, loaded: false, busy: false };
 const shareStore = supabaseClient ? createShareStore(supabaseClient) : null;
 const sharingSettingsStore = supabaseClient ? createSharingSettingsStore(supabaseClient) : null;
+// Friendship upkeep: private to you (see "Friendship upkeep" below).
+const upkeepStore = supabaseClient ? createUpkeepStore(supabaseClient) : null;
+let upkeep = normalizeUpkeep(readJson(UPKEEP_STORAGE, null));
+let upkeepUploadTimer = null;
+
 const presenceStore = supabaseClient ? createPresenceStore(supabaseClient) : null;
 // Title keys of your private events, found by hashing (see lib/sharing.js).
 let hiddenKeys = new Set();
@@ -791,6 +797,7 @@ function render() {
   renderGroupCalendar();
   renderActivityBadge();
   renderChecklist();
+  renderUpkeepToday();
 }
 
 /** "friends" (the usual group), "organization" (free/busy only, always) or "pair" (a 1-on-1). */
@@ -3548,6 +3555,7 @@ function friendRowMarkup(row, actions, { withStatus = false } = {}) {
 }
 
 function renderFriends(errorMessage) {
+  renderUpkeepToday();
   const signedIn = Boolean(friendStore && ui.user);
   $("friendsSignedOut").hidden = signedIn;
   $("friendsSignedIn").hidden = !signedIn;
@@ -3631,6 +3639,7 @@ async function openFriendProfile(friendId) {
   profileFriend = match.party;
   $("friendProfileName").textContent = match.party.name;
   $("friendProfileAvatar").textContent = initialsFor(match.party.name);
+  fillUpkeepForm(friendId);
   $("friendHangoutCount").textContent = "Loading your plans…";
   $("friendHangoutList").replaceChildren();
   openDialog(dialogs.friendProfile);
@@ -3646,6 +3655,152 @@ async function openFriendProfile(friendId) {
     ? hangouts.map((entry) => `<div class="friend-hangout-row"><strong>${escapeHtml(new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(entry.at)))}</strong><small>${escapeHtml(entry.group)}</small></div>`).join("")
     : '<p class="form-hint">No completed plans together yet. A date appears here after you both RSVP Yes and the plan ends.</p>';
 }
+
+/* Friendship upkeep (lib/upkeep.js): private notes, birthdays, catch-up
+   reminders and follow-ups. Only you see them: kept on this device and in
+   your own row (friend_upkeep), never in a group, a share or a notification
+   about anyone. Nothing here contacts anyone. */
+
+function saveUpkeep(next) {
+  upkeep = normalizeUpkeep(next);
+  writeJson(UPKEEP_STORAGE, upkeep);
+  clearTimeout(upkeepUploadTimer);
+  upkeepUploadTimer = setTimeout(uploadUpkeep, 800);
+  renderUpkeepToday();
+}
+
+async function uploadUpkeep() {
+  if (!upkeepStore || !ui.user) return;
+  const { error } = await upkeepStore.save(ui.user.id, upkeep);
+  // Until the table exists the notes simply stay on this device.
+  if (error) console.warn("Friend notes not synced:", error.message);
+}
+
+async function loadRemoteUpkeep() {
+  if (!upkeepStore || !ui.user) return;
+  const { data, error } = await upkeepStore.load(ui.user.id);
+  if (error) return;
+  const merged = mergeUpkeep(upkeep, data?.upkeep || null);
+  const changed = JSON.stringify(merged) !== JSON.stringify(upkeep);
+  upkeep = merged;
+  writeJson(UPKEEP_STORAGE, upkeep);
+  if (changed || !data) uploadUpkeep();
+  renderUpkeepToday();
+}
+
+/** The last time together per friend, from every group you're in (plus this one). */
+function lastSeenByFriend() {
+  const entries = [...groupsState.hangouts];
+  if (ui.user) {
+    for (const { party } of acceptedFriends()) {
+      for (const entry of completedTogether(session.state.hangouts, ui.user.id, party.id)) entries.push({ ...entry, with: [party.id] });
+    }
+  }
+  return lastTogetherByFriend(entries);
+}
+
+function renderUpkeepToday() {
+  const section = $("upkeepToday");
+  const friendsNow = acceptedFriends().map(({ party }) => ({ id: party.id, name: party.name }));
+  const items = ui.user && !session.guest ? upkeepSuggestions(upkeep, friendsNow, lastSeenByFriend()) : [];
+  section.hidden = !items.length;
+  $("upkeepList").innerHTML = items
+    .map((item) => {
+      const action =
+        item.kind === "follow-up"
+          ? `<button type="button" class="text-button" data-upkeep-done="${escapeHtml(item.followUpId)}">Done</button>`
+          : item.kind === "reconnect"
+            ? `<button type="button" class="text-button" data-upkeep-plan="${escapeHtml(item.friendId)}">Plan 1-on-1</button><button type="button" class="text-button subtle" data-upkeep-snooze="${escapeHtml(item.friendId)}">Snooze 2 weeks</button>`
+            : `<button type="button" class="text-button" data-upkeep-open="${escapeHtml(item.friendId)}">Open</button>`;
+      return `<li class="upkeep-item" data-kind="${item.kind}"><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.why)}</small></div><div class="upkeep-actions">${action}</div></li>`;
+    })
+    .join("");
+}
+
+$("upkeepList").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.upkeepDone) {
+    saveUpkeep(setFollowUpDone(upkeep, button.dataset.upkeepDone, true));
+    showToast("Marked as done.");
+  } else if (button.dataset.upkeepSnooze) {
+    const until = new Date();
+    until.setDate(until.getDate() + 14);
+    saveUpkeep(updatePerson(upkeep, button.dataset.upkeepSnooze, { snoozedUntil: localDay(until) }));
+    showToast("Snoozed for 2 weeks.");
+  } else if (button.dataset.upkeepPlan) startOneOnOne(button.dataset.upkeepPlan);
+  else if (button.dataset.upkeepOpen) openFriendProfile(button.dataset.upkeepOpen);
+});
+
+$("upkeepBirthMonth").innerHTML = ['<option value="">Month</option>', ...Array.from({ length: 12 }, (_, index) => `<option value="${index + 1}">${new Intl.DateTimeFormat(undefined, { month: "long" }).format(new Date(2000, index, 1))}</option>`)].join("");
+$("upkeepCadence").innerHTML = UPKEEP_CADENCES.map((entry) => `<option value="${entry.key}">${escapeHtml(entry.label)}</option>`).join("");
+
+function fillUpkeepForm(friendId) {
+  const person = upkeep.people[friendId] || {};
+  $("upkeepNote").value = person.note || "";
+  $("upkeepInterests").value = (person.interests || []).join(", ");
+  $("upkeepBirthMonth").value = person.birthday ? String(person.birthday.month) : "";
+  $("upkeepBirthDay").value = person.birthday ? String(person.birthday.day) : "";
+  $("upkeepBirthYear").value = person.birthday?.year ? String(person.birthday.year) : "";
+  $("upkeepCadence").value = person.cadence || "none";
+  renderFollowUps(friendId);
+}
+
+function renderFollowUps(friendId) {
+  const items = upkeep.followUps.filter((item) => item.friendId === friendId);
+  $("followUpList").innerHTML = items.length
+    ? items
+        .map((item) => `<li class="${item.done ? "done" : ""}"><label><input type="checkbox" data-follow-up="${escapeHtml(item.id)}"${item.done ? " checked" : ""} /> ${escapeHtml(item.text)}${item.due ? ` <small>${escapeHtml(formatDayStamp(new Date(`${item.due}T12:00:00`)))}</small>` : ""}</label><button type="button" class="text-button subtle" data-remove-follow-up="${escapeHtml(item.id)}" aria-label="Remove">Remove</button></li>`)
+        .join("")
+    : '<li class="form-hint">Nothing to follow up on.</li>';
+}
+
+$("upkeepForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!profileFriend) return;
+  const month = Number($("upkeepBirthMonth").value);
+  const day = Number($("upkeepBirthDay").value);
+  const year = Number($("upkeepBirthYear").value);
+  saveUpkeep(updatePerson(upkeep, profileFriend.id, {
+    note: $("upkeepNote").value,
+    interests: $("upkeepInterests").value.split(","),
+    birthday: month && day ? { month, day, ...(year ? { year } : {}) } : null,
+    cadence: $("upkeepCadence").value,
+  }));
+  if (month && day && !upkeep.people[profileFriend.id]?.birthday) showToast("That birthday isn't a real date, so it wasn't saved.");
+  else showToast("Saved. Only you can see this.");
+});
+
+$("followUpAdd").addEventListener("click", () => {
+  if (!profileFriend) return;
+  const body = $("followUpText").value.trim();
+  if (!body) return showToast("Type what you want to follow up on.");
+  saveUpkeep(addFollowUp(upkeep, { id: createId("follow"), friendId: profileFriend.id, text: body, due: $("followUpDue").value }));
+  $("followUpText").value = "";
+  $("followUpDue").value = "";
+  renderFollowUps(profileFriend.id);
+});
+
+$("followUpList").addEventListener("change", (event) => {
+  const box = event.target.closest("[data-follow-up]");
+  if (!box || !profileFriend) return;
+  saveUpkeep(setFollowUpDone(upkeep, box.dataset.followUp, box.checked));
+  renderFollowUps(profileFriend.id);
+});
+
+$("followUpList").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-remove-follow-up]");
+  if (!button || !profileFriend) return;
+  saveUpkeep(removeFollowUp(upkeep, button.dataset.removeFollowUp));
+  renderFollowUps(profileFriend.id);
+});
+
+$("upkeepForget").addEventListener("click", () => {
+  if (!profileFriend) return;
+  saveUpkeep(forgetPerson(upkeep, profileFriend.id));
+  fillUpkeepForm(profileFriend.id);
+  showToast("Your notes about this friend are gone.");
+});
 
 $("friendProfileCalendar").addEventListener("click", () => {
   if (!profileFriend) return;
@@ -5484,9 +5639,10 @@ async function start() {
         } else await ensureMembership();
         await loadFriends({ force: true });
         await loadRemoteSharing();
+        loadRemoteUpkeep();
         loadGlance();
         loadGoogleServer();
-        loadRemoteGroups();
+        loadRemoteGroups().then(renderUpkeepToday);
       } else {
         renderFriends();
         loadGlance();
@@ -5508,6 +5664,7 @@ async function start() {
   await refreshHiddenKeys();
   renderMyCalendar();
   await loadRemoteSharing();
+  loadRemoteUpkeep();
   loadGlance();
   await loadGoogleServer();
   autoSyncCalendars();
