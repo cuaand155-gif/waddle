@@ -1,7 +1,7 @@
 // Shared browser setup for driving Waddle: used by driver.mjs (one command per
 // line) and by the Playwright suite in test/e2e (npm run test:e2e).
 //
-// openSession({ signedIn, groupEvents, googleServer, theme, phone }) launches
+// openSession({ signedIn, groupEvents, googleServer, theme, style, phone }) launches
 // headless Chromium with the same stubs either way:
 //
 // --google-server / googleServer answers /api/google as a configured server
@@ -85,10 +85,12 @@ async function routeGoogleServer(context) {
   return google;
 }
 
-function seedStorage({ theme, signedIn, groupEvents, as, seed }) {
+function seedStorage({ theme, style, signedIn, groupEvents, as, seed }) {
   if (sessionStorage.getItem("driver-seeded")) return;
   sessionStorage.setItem("driver-seeded", "1");
   localStorage.setItem("gatherly-appearance", theme);
+  // Tests default to the Classic look so the palette and dark-mode checks still apply; pass style to try another.
+  localStorage.setItem("waddle-style", style);
   if (as) localStorage.setItem("fake-user", as);
   if (seed) localStorage.setItem("fake-seed", JSON.stringify(seed));
   if (groupEvents) {
@@ -136,7 +138,7 @@ function seedStorage({ theme, signedIn, groupEvents, as, seed }) {
  * to reuse one (close() then only closes the context), and `blockServiceWorkers`
  * to keep sw.js from caching between loads.
  */
-export async function openSession({ playwright, browser: shared = null, signedIn = false, groupEvents = false, googleServer = false, theme = "light", phone = false, blockServiceWorkers = false, as = null, seed = null } = {}) {
+export async function openSession({ playwright, browser: shared = null, signedIn = false, groupEvents = false, googleServer = false, theme = "light", style = "classic", phone = false, blockServiceWorkers = false, as = null, seed = null } = {}) {
   const { chromium, devices } = playwright || (await loadPlaywright()) || {};
   if (!chromium) throw new Error(`Playwright not found (looked for ${PLAYWRIGHT_PATH} and the "playwright" package).`);
   const browser = shared || (await chromium.launch());
@@ -158,7 +160,7 @@ export async function openSession({ playwright, browser: shared = null, signedIn
     await routeGoogleEvents(context);
   }
   const google = googleServer ? await routeGoogleServer(context) : null;
-  await context.addInitScript(seedStorage, { theme, signedIn, groupEvents, as, seed });
+  await context.addInitScript(seedStorage, { theme, style, signedIn, groupEvents, as, seed });
   const close = () => (shared ? context.close() : browser.close());
   return { browser, context, page, errors, google, close };
 }

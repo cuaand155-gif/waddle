@@ -1525,6 +1525,27 @@ describe("profile", () => {
     assert.equal(await page.locator('#palettePicker [data-palette="teal"]').getAttribute("aria-checked"), "true");
     assert.equal(await page.locator("#profileName").innerText(), "Alexi Morgan");
   });
+
+  browserTest("the three styles: Pebble Pop by default, picked in Settings, kept per device, looks only", { style: "" }, async ({ page, go }) => {
+    await go("/");
+    const root = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, theme: document.documentElement.dataset.theme, palette: document.documentElement.dataset.palette ?? null }));
+    assert.deepEqual(await root(), { style: "pebble-pop", theme: "light", palette: null }, "Pebble Pop when nothing was picked");
+    const people = await page.locator("#peopleGrid").innerText();
+    await page.locator("#settingsButton").click();
+    assert.equal(await page.locator("#classicOptions").isVisible(), false, "Colour and Appearance belong to Classic");
+    await page.locator('#stylePicker [data-style="night-out"]').click();
+    await page.waitForFunction(() => document.documentElement.dataset.style === "night-out"); // painted inside a view transition
+    assert.deepEqual(await root(), { style: "night-out", theme: "dark", palette: null });
+    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), "#0f0f12");
+    await go("/");
+    assert.equal((await root()).style, "night-out", "kept after a reload");
+    assert.equal(await page.locator("#peopleGrid").innerText(), people, "a style changes looks, not what is shown");
+    await page.locator("#settingsButton").click();
+    await page.locator('#stylePicker [data-style="classic"]').click();
+    assert.equal(await page.locator("#classicOptions").isVisible(), true);
+    await page.waitForFunction(() => document.documentElement.dataset.style === "classic");
+    assert.ok((await root()).palette, "Classic brings back the colour palette");
+  });
 });
 
 describe("calendar links", () => {

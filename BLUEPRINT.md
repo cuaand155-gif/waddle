@@ -2,7 +2,7 @@
 
 The complete picture of what Waddle is supposed to do, where each piece lives, what proves it works, and what's left. Use it as the checklist before calling Waddle "done", and update it whenever a feature is added or changed. The product rules for what each view may show are in [CLAUDE.md](CLAUDE.md) and win over anything here.
 
-Last checked: 2026-12-21. PR 37 (several plans, React plan list and card, idea suggestions, guest allowlist, "do it again", Headstart places) passed 328 unit/API tests; the full browser run passed 76 of 77 before the last two commits (LifeBoard link fails on main too), and the plan, guest and "do it again" browser tests pass after them. Several plans per group alone passed 316 unit/API tests and 75 of 76 browser tests (the LifeBoard link test fails the same way without this change). Before that, the privacy update passed 295 unit/API tests and 73 browser tests on 2026-10-19. See [PROJECT.md](PROJECT.md) for the running plan, [DATA_INVENTORY.md](DATA_INVENTORY.md) for current data flows and [LAUNCH_READINESS.md](LAUNCH_READINESS.md) for public launch work. `rls-server-test.sql` passed 10/10 on the live project 2026-09-27. The live `rls-test.sql` passed 26/26 on 2026-10-19 after profile visibility was restricted; `rls-shares-test.sql` last passed 24/24 on 2026-10-01.
+Last checked: 2026-12-21. PR 37 (several plans, React plan list and card, idea suggestions, guest allowlist, "do it again", Headstart places, three styles) passed 333 unit/API tests and 78 of 79 browser tests after the styles commit (LifeBoard link fails on main too). Several plans per group alone passed 316 unit/API tests and 75 of 76 browser tests (the LifeBoard link test fails the same way without this change). Before that, the privacy update passed 295 unit/API tests and 73 browser tests on 2026-10-19. See [PROJECT.md](PROJECT.md) for the running plan, [DATA_INVENTORY.md](DATA_INVENTORY.md) for current data flows and [LAUNCH_READINESS.md](LAUNCH_READINESS.md) for public launch work. `rls-server-test.sql` passed 10/10 on the live project 2026-09-27. The live `rls-test.sql` passed 26/26 on 2026-10-19 after profile visibility was restricted; `rls-shares-test.sql` last passed 24/24 on 2026-10-01.
 
 ## 1. What Waddle is
 
@@ -134,6 +134,7 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Feature | Where | Proven by | Status |
 |---|---|---|---|
 | Light / dark / auto theme | `lib/appearance.js` | e2e dark smoke; `appearance` tests | ✅ |
+| Three styles: Pebble Pop (default), Ice Clear, Night Out, plus Classic (the original look, where Colour and Appearance apply). Per device, looks only | `lib/styles.js`, `styles.css` (data-style), `index.html` boot script | e2e "the three styles…"; `styles` tests | ✅ |
 | Phone layout, menu drawer with backdrop | `styles.css` | e2e phone tests | ✅ |
 | Install to home screen, works offline | `sw.js`, `lib/pwa.js` | e2e "home screen app" (the shell is cached and the page opens offline; the Install button; the iPhone steps); `pwa` tests | ✅ |
 | Settings: lock group, export, reset | `#settingsButton` | e2e "settings" (lock signed out and in, export, reset) | ✅ |

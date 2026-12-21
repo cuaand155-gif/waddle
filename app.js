@@ -76,6 +76,7 @@ import {
 import { FREE_LENGTHS, createPresenceStore, freeUntil } from "./lib/presence.js";
 import { DEMO_SLUG, checklistSteps, placeholderName, showChecklist } from "./lib/checklist.js";
 import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./lib/appearance.js";
+import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
 import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
@@ -124,6 +125,7 @@ const STORAGE = {
   added: "gatherly-calendar-added",
   pendingName: (slug) => `gatherly-new-group:${slug}`,
   palette: "gatherly-palette",
+  style: "waddle-style",
   myEvents: "gatherly-my-events",
   sharing: "gatherly-sharing",
   published: "gatherly-published-shares",
@@ -4018,7 +4020,48 @@ $("ideaGrid").addEventListener("click", async (event) => {
 const hourOptions = (selected) =>
   Array.from({ length: 25 }, (_, hour) => `<option value="${hour}"${hour === selected ? " selected" : ""}>${hour === 24 ? "Midnight" : formatHour(hour)}</option>`).join("");
 
-/* Colour palette (per device) */
+/* Style (per device): Pebble Pop, Ice Clear, Night Out, or Classic. Looks only; what anyone can see never changes.
+   Colour and Appearance belong to Classic, so they show only there. */
+
+let style = currentStyle();
+
+function currentStyle() {
+  try {
+    return normalizeStyle(window.localStorage.getItem(STORAGE.style));
+  } catch {
+    return normalizeStyle(null);
+  }
+}
+
+function applyStyle(id, { animate = false } = {}) {
+  style = normalizeStyle(id);
+  try {
+    window.localStorage.setItem(STORAGE.style, style);
+  } catch {
+    /* Private mode: the choice lasts for this visit only. */
+  }
+  for (const option of $("stylePicker").children) option.setAttribute("aria-checked", String(option.dataset.style === style));
+  $("classicOptions").hidden = style !== "classic";
+  const paint = () => {
+    document.documentElement.dataset.style = style;
+    applyPalette(currentPalette());
+    paintTheme();
+  };
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (animate && !calm && document.startViewTransition) document.startViewTransition(paint);
+  else paint();
+}
+
+$("stylePicker").innerHTML = STYLES.map(
+  (option) =>
+    `<button type="button" class="style-option" role="radio" aria-checked="false" data-style="${option.id}"><i style="background:linear-gradient(135deg,${option.swatch[0]} 50%,${option.swatch[1]} 50%)"></i><span><strong>${escapeHtml(option.name)}</strong><small>${escapeHtml(option.blurb)}</small></span></button>`
+).join("");
+$("stylePicker").addEventListener("click", (event) => {
+  const option = event.target.closest("[data-style]");
+  if (option) applyStyle(option.dataset.style, { animate: true });
+});
+
+/* Colour palette (per device, Classic only) */
 
 function currentPalette() {
   try {
@@ -4030,7 +4073,8 @@ function currentPalette() {
 
 function applyPalette(id) {
   const palette = normalizePalette(id);
-  document.documentElement.dataset.palette = palette;
+  if (style === "classic") document.documentElement.dataset.palette = palette;
+  else delete document.documentElement.dataset.palette;
   try {
     window.localStorage.setItem(STORAGE.palette, palette);
   } catch {
@@ -4062,9 +4106,9 @@ function currentAppearance() {
 }
 
 function paintTheme() {
-  const theme = resolveTheme(appearance, Boolean(systemDark?.matches));
+  const theme = themeForStyle(style, resolveTheme(appearance, Boolean(systemDark?.matches)));
   document.documentElement.dataset.theme = theme;
-  document.querySelector("meta[name=theme-color]")?.setAttribute("content", THEME_COLORS[theme]);
+  document.querySelector("meta[name=theme-color]")?.setAttribute("content", styleThemeColor(style, THEME_COLORS[theme]));
 }
 
 function applyAppearance(id, { animate = false } = {}) {
@@ -4075,7 +4119,7 @@ function applyAppearance(id, { animate = false } = {}) {
     /* Private mode: the choice lasts for this visit only. */
   }
   for (const option of $("appearancePicker").children) option.setAttribute("aria-checked", String(option.dataset.appearance === appearance));
-  const changes = resolveTheme(appearance, Boolean(systemDark?.matches)) !== document.documentElement.dataset.theme;
+  const changes = themeForStyle(style, resolveTheme(appearance, Boolean(systemDark?.matches))) !== document.documentElement.dataset.theme;
   const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (animate && changes && !calm && document.startViewTransition) document.startViewTransition(paintTheme);
   else paintTheme();
@@ -4090,6 +4134,7 @@ $("appearancePicker").addEventListener("click", (event) => {
 });
 systemDark?.addEventListener?.("change", paintTheme);
 applyAppearance(appearance);
+applyStyle(style);
 
 $("settingsButton").addEventListener("click", () => {
   const config = settings();
