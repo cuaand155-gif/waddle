@@ -36,7 +36,7 @@ import {
   widenCoverage,
 } from "./lib/planner.js";
 import { applyMembership, findMemberForParty, linkMemberToParty, normalizeEmail, planManualClaim, resolveMembership } from "./lib/membership.js";
-import { INVITE_MESSAGES, INVITE_PARAM, codeFromInput, createFriendInvite, inviteLinkFrom, redeemFriendInvite } from "./lib/invites.js";
+import { INVITE_MESSAGES, INVITE_PARAM, PENDING_INVITE_KEY, codeFromInput, createFriendInvite, inviteLinkFrom, redeemFriendInvite } from "./lib/invites.js";
 import { createFriendStore, describeParty, partitionRequests, profileIdsFor, recipientFor, rejectionFor } from "./lib/friends.js";
 import { BLOCK_PRESETS, DAY_NAMES, addRule, blockedBlocksOn, blockedEvents, describeRule, removeRule, rulesForGroup } from "./lib/blocked.js";
 import { formatPhone, normalizePhone } from "./lib/phone.js";
@@ -3854,7 +3854,6 @@ $("friendRequestForm").addEventListener("submit", async (event) => {
 
 // Friend invite links (lib/invites.js). The code is hashed before it leaves the
 // device; the database checks it and marks it used in one step.
-const PENDING_INVITE_KEY = "waddle-pending-invite";
 
 function inviteResultMessage(result) {
   return INVITE_MESSAGES[result] || INVITE_MESSAGES.missing;
@@ -3882,19 +3881,19 @@ async function acceptPendingInvite() {
   await redeemInviteCode(code);
 }
 
-$("makeInvite").addEventListener("click", async () => {
+$("makeFriendInvite").addEventListener("click", async () => {
   if (!supabaseClient || !ui.user) {
     showToast(INVITE_MESSAGES["signed-out"]);
     return;
   }
-  const button = $("makeInvite");
+  const button = $("makeFriendInvite");
   button.disabled = true;
   try {
     const { token, expiresAt } = await createFriendInvite(supabaseClient, ui.user.id);
-    $("inviteLink").value = inviteLinkFrom(token, window.location.origin);
-    $("inviteOutput").hidden = false;
-    $("inviteExpiry").hidden = false;
-    $("inviteExpiry").textContent = `Good until ${new Date(expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, and it works once.`;
+    $("friendInviteLink").value = inviteLinkFrom(token, window.location.origin);
+    $("friendInviteOutput").hidden = false;
+    $("friendInviteExpiry").hidden = false;
+    $("friendInviteExpiry").textContent = `Good until ${new Date(expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, and it works once.`;
   } catch {
     showToast("Could not make an invite. Try again in a moment.");
   } finally {
@@ -3902,14 +3901,14 @@ $("makeInvite").addEventListener("click", async () => {
   }
 });
 
-$("copyInvite").addEventListener("click", async () => {
-  const link = $("inviteLink").value;
+$("copyFriendInvite").addEventListener("click", async () => {
+  const link = $("friendInviteLink").value;
   if (!link) return;
   try {
     await navigator.clipboard.writeText(link);
     showToast("Invite link copied.");
   } catch {
-    $("inviteLink").select();
+    $("friendInviteLink").select();
     showToast("Press Ctrl or Cmd C to copy the link.");
   }
 });

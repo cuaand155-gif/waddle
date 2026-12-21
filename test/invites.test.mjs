@@ -4,18 +4,20 @@ import { createInvite, hashInviteToken, redeemDecision, INVITE_MESSAGES } from "
 
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 
-test("a new invite has a random code, a hash and a seven day expiry", () => {
-  const a = createInvite({ now: NOW });
-  const b = createInvite({ now: NOW });
+test("a new invite has a random code, a hash and a seven day expiry", async () => {
+  const a = await createInvite({ now: NOW });
+  const b = await createInvite({ now: NOW });
   assert.notEqual(a.token, b.token);
-  assert.equal(a.tokenHash, hashInviteToken(a.token));
+  assert.match(a.token, /^[A-Za-z0-9_-]{30,}$/);
+  assert.equal(a.tokenHash, await hashInviteToken(a.token));
   assert.notEqual(a.tokenHash, a.token);
   assert.equal(a.expiresAt, "2026-12-28T12:00:00.000Z");
 });
 
-test("hashing is stable and different codes never share a hash", () => {
-  assert.equal(hashInviteToken("abc"), hashInviteToken("abc"));
-  assert.notEqual(hashInviteToken("abc"), hashInviteToken("abd"));
+test("hashing is stable and different codes never share a hash", async () => {
+  assert.equal(await hashInviteToken("abc"), await hashInviteToken("abc"));
+  assert.notEqual(await hashInviteToken("abc"), await hashInviteToken("abd"));
+  assert.match(await hashInviteToken("abc"), /^[0-9a-f]{64}$/);
 });
 
 test("redeem decisions: ok, used, expired, self, signed out, missing", () => {
@@ -42,7 +44,7 @@ test("the database only ever gets the hash of a code", async () => {
   const client = { from: () => ({ insert: async (row) => (rows.push(row), { error: null }) }) };
   const { token } = await createFriendInvite(client, "u1", { now: NOW });
   assert.equal(rows[0].inviter_id, "u1");
-  assert.equal(rows[0].token_hash, hashInviteToken(token));
+  assert.equal(rows[0].token_hash, await hashInviteToken(token));
   assert.equal(JSON.stringify(rows[0]).includes(token), false);
 });
 
@@ -51,15 +53,15 @@ test("redeeming sends the hash and returns the friendly message", async () => {
   const client = { rpc: async (name, args) => (sent = { name, args }, { data: "used", error: null }) };
   const out = await redeemFriendInvite(client, "abc");
   assert.equal(sent.name, "redeem_friend_invite");
-  assert.equal(sent.args.p_token_hash, hashInviteToken("abc"));
+  assert.equal(sent.args.p_token_hash, await hashInviteToken("abc"));
   assert.equal(out.result, "used");
   assert.match(out.message, /already been used/);
 });
 
 import { codeFromInput, inviteLinkFrom } from "../lib/invites.js";
 
-test("the share link carries the code in ?fi= and reads back", () => {
-  const { token } = createInvite({ now: NOW });
+test("the share link carries the code in ?fi= and reads back", async () => {
+  const { token } = await createInvite({ now: NOW });
   const link = inviteLinkFrom(token, "https://waddle-cuacua.vercel.app/");
   assert.equal(link, `https://waddle-cuacua.vercel.app/?fi=${token}`);
   assert.equal(codeFromInput(link), token);
