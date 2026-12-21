@@ -26,6 +26,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/build/react/islands.css" />
     <script>!function(d,a,p){try{p=localStorage.getItem("gatherly-palette");a=localStorage.getItem("gatherly-appearance")}catch(e){}if(p)d.dataset.palette=p;a=a=="dark"||a!="light"&&matchMedia("(prefers-color-scheme: dark)").matches;d.dataset.theme=a?"dark":"light";document.querySelector("meta[name=theme-color]").content=a?"#16120f":"#f4eee6"}(document.documentElement)</script>
   </head>
   <body>
@@ -138,7 +139,7 @@
           <section class="free-now" id="freeNowStrip" hidden aria-label="Friends who are free now"></section>
 
           <section class="tentative-section" id="tentativePlanSection" hidden>
-            <nav class="plan-tabs" id="planTabs" aria-label="The group's plans" hidden></nav>
+            <div id="planTabsRoot"></div>
             <div class="section-heading compact">
               <div><p class="eyebrow" id="tentativeEyebrow">JUST A THOUGHT</p><h2 id="tentativeHeading">Keep a maybe on the calendar</h2><p id="tentativeLead">Save the idea now and find the best time with your group later.</p></div>
               <div class="heading-actions">
@@ -764,5 +765,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module" src="/app.js"></script>
+    <script type="module" src="/build/react/islands.js"></script>
   </body>
 </html>

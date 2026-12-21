@@ -82,6 +82,7 @@ import { COMMENT_LIMITS, REPEATS, addComment, applyRsvp, findPlan, nextOccurrenc
 import { guestUpdateFrom, isInviteCode, newGuestToken } from "./lib/guests.js";
 import { membersWithoutVote, nextNudgeAt, notificationsFor, unseenCount } from "./lib/notifications.js";
 import { pushSupport, urlBase64ToUint8Array } from "./lib/push.js";
+import { provide, publish } from "./lib/store.js";
 
 // Shared links look like /g/<group>?i=<code> (the group) or /p/<group>?i=<code>
 // (its plan), so chat apps can show a preview (api/page.js). Once open, the
@@ -1255,22 +1256,9 @@ function renderIdeas() {
     .join("");
 }
 
-/** The list of the group's plans, to switch between them (shown once there are two or more). */
-function renderPlanTabs(current) {
-  const tabs = $("planTabs");
-  const plans = orderPlans(session.state.plans);
-  tabs.hidden = plans.length < 2;
-  if (tabs.hidden) return;
-  const now = new Date();
-  tabs.innerHTML = plans
-    .map((plan) => {
-      const next = nextOccurrence(plan, now);
-      const occurrence = next && next.end > now ? next : null;
-      const when = occurrence ? `${formatDayStamp(occurrence.start)}, ${formatClock(occurrence.start)}` : plan.chosen ? "Done" : "No date yet";
-      const on = plan.id === current?.id;
-      return `<button type="button" class="plan-tab${on ? " active" : ""}${!occurrence && plan.chosen ? " past" : ""}" data-plan-tab="${escapeAttribute(plan.id)}" aria-pressed="${on}"><strong>${escapeHtml(plan.activity)}</strong><small>${escapeHtml(when)}</small></button>`;
-    })
-    .join("") + (session.guest ? "" : `<button type="button" class="plan-tab new member-only" data-new-plan>${svgIcon("plus")} New plan</button>`);
+/** Tells the React screens what's on screen (see lib/store.js; the plan list is src/islands/PlanTabs.tsx). */
+function publishSnapshot(current = currentPlan()) {
+  publish({ plans: session.state.plans || [], currentPlanId: current?.id || null, guest: Boolean(session.guest) });
 }
 
 function renderPlan() {
@@ -1278,11 +1266,12 @@ function renderPlan() {
   const section = $("tentativePlanSection");
   if (!plan) {
     section.hidden = true;
+    publishSnapshot(null);
     renderNudge(null);
     return;
   }
   section.hidden = false;
-  renderPlanTabs(plan);
+  publishSnapshot(plan);
   $("tentativeTitle").textContent = plan.location ? `${plan.activity} · ${plan.location}` : plan.activity;
 
   const scope = planScopeLabel(plan);
@@ -3203,15 +3192,13 @@ $("editTentativePlan").addEventListener("click", () => {
   openPlanDialog(currentPlan());
 });
 
-$("planTabs").addEventListener("click", (event) => {
-  if (event.target.closest("[data-new-plan]")) {
-    ui.pendingWindow = null;
-    openPlanDialog(null);
-    return;
-  }
-  const tab = event.target.closest("[data-plan-tab]");
-  if (!tab) return;
-  ui.planId = tab.dataset.planTab;
+// What the React plan list (src/islands/PlanTabs.tsx) can ask for.
+provide("newPlan", () => {
+  ui.pendingWindow = null;
+  openPlanDialog(null);
+});
+provide("selectPlan", (id) => {
+  ui.planId = id;
   ui.voteOpen = false;
   $("commentList").dataset.expanded = "";
   renderPlan();

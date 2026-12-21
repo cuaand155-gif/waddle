@@ -1,7 +1,8 @@
 # Deploy Waddle
 
-Waddle has no build step. Deploy the project folder as-is, with `index.html`
-at the site root. It works immediately in demo mode; the steps below turn it
+Deploy the project folder with `index.html` at the site root. Vercel runs
+`npm run build` first (set in `vercel.json`), which bundles the React screens
+into `build/react/`; everything else is served as it is. It works immediately in demo mode; the steps below turn it
 into a shared planner.
 
 ## 1. Connect the database
