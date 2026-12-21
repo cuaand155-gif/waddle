@@ -1,7 +1,8 @@
 # Deploy Waddle
 
-Waddle has no build step. Deploy the project folder as-is, with `index.html`
-at the site root. It works immediately in demo mode; the steps below turn it
+Deploy the project folder with `index.html` at the site root. Vercel runs
+`npm run build` first (set in `vercel.json`), which bundles the React screens
+into `build/react/`; everything else is served as it is. It works immediately in demo mode; the steps below turn it
 into a shared planner.
 
 ## 1. Connect the database
@@ -152,6 +153,24 @@ ICS links (iCloud, Outlook, Google's secret address) need no setup at all.
 direct browser requests. That handler only follows `https`, re-checks every
 redirect, and refuses hosts that resolve to private or loopback addresses so
 the URL box cannot be used to probe your own network.
+
+## 4b. Local events (optional)
+
+"Need ideas?" above the group's ideas always works: it suggests activities that
+fit the season and the group's size, with no outside service. "Happening near
+you" adds local events (concerts, shows, festivals, sports) for the next two
+weeks, and is off until you add a key:
+
+1. Make a free account at [developer.ticketmaster.com](https://developer.ticketmaster.com)
+   and copy the Consumer Key (Discovery API: 5,000 calls a day, free).
+2. In Vercel → Settings → Environment Variables add `TICKETMASTER_API_KEY`.
+   Redeploy.
+
+A member then types the city the group usually meets in. Only that city and
+the dates are sent to Ticketmaster, from the server (`GET
+/api/calendar?kind=events`), and only for signed-in people; answers are kept
+for half an hour. Event links are https only. Nothing is booked or bought in
+Waddle: "Add as idea" just adds it for the group to vote on.
 
 ## 5. Booking emails (optional)
 

@@ -1,7 +1,7 @@
 // Shareable links with link previews.
 //
 //   /g/<group>?i=<invite code>   the group      (vercel.json rewrites both here)
-//   /p/<group>?i=<invite code>   its plan
+//   /p/<group>?i=<invite code>&plan=<id>   one of its plans
 //
 // Answers with the app's own index.html plus Open Graph and Twitter tags, so a
 // link pasted into a group chat shows "<Plan> · vote on a time" and a card
@@ -55,16 +55,16 @@ export function withPreview(html, preview, { url, image }) {
 
 export default async function handler(request, response) {
   const origin = originOf(request);
-  const { kind, slug, invite } = queryOf(request);
+  const { kind, slug, invite, planId } = queryOf(request);
   let preview;
   try {
-    preview = await loadPreview({ slug, invite, kind });
+    preview = await loadPreview({ slug, invite, kind, planId });
   } catch {
     preview = { ...GENERIC_PREVIEW };
   }
-  const code = invite ? `?i=${encodeURIComponent(invite)}` : "";
-  const url = slug ? `${origin}/${kind}/${slug}${code}` : `${origin}/`;
-  const image = `${origin}/api/og?kind=${kind}${slug ? `&slug=${encodeURIComponent(slug)}` : ""}${invite ? `&i=${encodeURIComponent(invite)}` : ""}`;
+  const linkQuery = new URLSearchParams([...(invite ? [["i", invite]] : []), ...(planId ? [["plan", planId]] : [])]).toString();
+  const url = slug ? `${origin}/${kind}/${slug}${linkQuery ? `?${linkQuery}` : ""}` : `${origin}/`;
+  const image = `${origin}/api/og?kind=${kind}${slug ? `&slug=${encodeURIComponent(slug)}` : ""}${invite ? `&i=${encodeURIComponent(invite)}` : ""}${planId ? `&plan=${encodeURIComponent(planId)}` : ""}`;
   let html;
   try {
     html = await indexHtml(origin);

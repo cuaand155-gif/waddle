@@ -24,9 +24,10 @@
     <title>Waddle — Make time for each other</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Inter:wght@400..700&family=Nunito:wght@400..800&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
-    <script>!function(d,a,p){try{p=localStorage.getItem("gatherly-palette");a=localStorage.getItem("gatherly-appearance")}catch(e){}if(p)d.dataset.palette=p;a=a=="dark"||a!="light"&&matchMedia("(prefers-color-scheme: dark)").matches;d.dataset.theme=a?"dark":"light";document.querySelector("meta[name=theme-color]").content=a?"#16120f":"#f4eee6"}(document.documentElement)</script>
+    <link rel="stylesheet" href="/build/react/islands.css" />
+    <script>!function(d,a,p,s,m){try{p=localStorage.getItem("gatherly-palette");a=localStorage.getItem("gatherly-appearance");s=localStorage.getItem("waddle-style")}catch(e){}m={"pebble-pop":["light","#f6f1ff"],"ice-clear":["light","#f4f7fb"],"night-out":["dark","#0f0f12"],classic:0};s=s in m?s:"pebble-pop";d.dataset.style=s;if(m[s]){d.dataset.theme=m[s][0];document.querySelector("meta[name=theme-color]").content=m[s][1];return}if(p)d.dataset.palette=p;a=a=="dark"||a!="light"&&matchMedia("(prefers-color-scheme: dark)").matches;d.dataset.theme=a?"dark":"light";document.querySelector("meta[name=theme-color]").content=a?"#16120f":"#f4eee6"}(document.documentElement)</script>
   </head>
   <body>
     <!-- Icons: Phosphor Light (MIT, phosphoricons.com) -->
@@ -138,59 +139,8 @@
           <section class="free-now" id="freeNowStrip" hidden aria-label="Friends who are free now"></section>
 
           <section class="tentative-section" id="tentativePlanSection" hidden>
-            <div class="section-heading compact">
-              <div><p class="eyebrow" id="tentativeEyebrow">JUST A THOUGHT</p><h2 id="tentativeHeading">Keep a maybe on the calendar</h2><p id="tentativeLead">Save the idea now and find the best time with your group later.</p></div>
-              <div class="heading-actions">
-                <button class="text-button member-only" id="nudgeVoters" hidden>Nudge people who haven't voted</button>
-                <button class="text-button" id="sharePlan"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg> Share plan</button>
-                <button class="text-button member-only" id="editTentativePlan">Edit plan <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-                <button class="text-button subtle member-only" id="removeTentativePlan">Remove</button>
-              </div>
-            </div>
-            <article class="tentative-card">
-              <div class="tentative-icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></div>
-              <div class="tentative-details">
-                <span class="tentative-label" id="tentativeLabel">TENTATIVE PLAN</span>
-                <h3 id="tentativeTitle"></h3>
-                <p id="tentativeTiming"></p>
-                <div class="best-time" id="bestTime" hidden></div>
-                <div class="vote-actions" id="voteActions" hidden>
-                  <button class="outline-button" type="button" id="voteOnTime" aria-expanded="false" aria-controls="tentativeSuggestions"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> Vote on a time</button>
-                  <button class="outline-button" type="button" id="suggestTimeButton" aria-expanded="false" aria-controls="suggestTimeForm"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Suggest a time</button>
-                </div>
-                <form class="suggest-time" id="suggestTimeForm" hidden>
-                  <div><label class="field-label" for="suggestDate">Day</label><input class="text-input" type="date" id="suggestDate" required /></div>
-                  <div><label class="field-label" for="suggestFrom">Starts at</label><input class="text-input" type="time" id="suggestFrom" step="900" required /></div>
-                  <button class="primary-button small" type="submit">Add this time</button>
-                </form>
-                <div class="suggestions" id="tentativeSuggestions"></div>
-                <div class="rsvp" id="rsvpRow" hidden>
-                  <span>Are you in?</span>
-                  <div class="rsvp-buttons" role="group" aria-label="Your answer">
-                    <button type="button" data-rsvp="yes">Going</button>
-                    <button type="button" data-rsvp="maybe">Maybe</button>
-                    <button type="button" data-rsvp="no">Can’t make it</button>
-                  </div>
-                  <small id="rsvpSummary"></small>
-                </div>
-                <div class="calendar-add" id="calendarAdd" hidden>
-                  <span>Add to your calendar</span>
-                  <a class="calendar-add-button" id="addToGoogle" href="#" target="_blank" rel="noopener">Google Calendar</a>
-                  <button class="calendar-add-button" type="button" id="downloadIcs">Apple / Outlook</button>
-                  <small id="calendarAddNote"></small>
-                </div>
-                <div class="plan-chat" id="planChat">
-                  <p class="plan-chat-label" id="planChatLabel">Talk it over</p>
-                  <div class="comment-list" id="commentList" aria-live="polite"></div>
-                  <form class="comment-form" id="commentForm">
-                    <label class="sr-only" for="commentText">Comment on the plan</label>
-                    <textarea class="text-input" id="commentText" rows="1" maxlength="500" placeholder="Add a comment…"></textarea>
-                    <button class="outline-button" type="submit" id="commentSend">Send</button>
-                  </form>
-                </div>
-              </div>
-              <span class="tentative-badge" id="tentativeBadge">Not confirmed</span>
-            </article>
+            <div id="planTabsRoot"></div>
+            <div id="planCardRoot"></div>
           </section>
 
           <div class="section-heading" id="availability">
@@ -295,6 +245,7 @@
               <div><p class="eyebrow">MAKE IT COUNT</p><h2>What sounds good?</h2></div>
               <button class="outline-button member-only" id="addIdea"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Add an idea</button>
             </div>
+            <div id="ideaSuggestionsRoot"></div>
             <div class="idea-grid" id="ideaGrid"></div>
           </section>
 
@@ -420,6 +371,9 @@
         <label class="field-label" for="planRepeat">Repeat</label>
         <select class="text-input" id="planRepeat" name="repeat"></select>
         <p class="form-hint">Once a time is picked, a repeating plan rolls on to the next date by itself, and each date gets its own RSVPs.</p>
+        <label class="field-label" for="planDecideBy">Decide by (optional)</label>
+        <input class="text-input" type="date" id="planDecideBy" name="decideBy" />
+        <p class="form-hint">If no time is picked by the end of this day, you get one reminder to pick. Nothing is picked for you.</p>
         <button class="primary-button full" type="submit" id="planSubmit">Make plan</button>
       </form>
     </dialog>
@@ -546,10 +500,14 @@
 
     <dialog id="settingsDialog">
       <div class="dialog-header"><div><p class="eyebrow">SETTINGS</p><h2>How this planner works.</h2></div><button type="button" class="close-dialog" commandfor="settingsDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="field-label" id="styleLabel">Style</p>
+      <div class="style-picker" id="stylePicker" role="radiogroup" aria-labelledby="styleLabel"></div>
+      <div id="classicOptions">
       <p class="field-label" id="paletteLabel">Colour</p>
       <div class="palette-picker" id="palettePicker" role="radiogroup" aria-labelledby="paletteLabel"></div>
       <p class="field-label" id="appearanceLabel">Appearance</p>
       <div class="palette-picker appearance-picker" id="appearancePicker" role="radiogroup" aria-labelledby="appearanceLabel"></div>
+      </div>
       <p class="form-hint">Just for you, on this device.</p>
       <div class="install-card" id="installCard" hidden>
         <img src="/icons/icon-192.png" alt="" width="40" height="40" />
@@ -763,5 +721,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module" src="/app.js"></script>
+    <script type="module" src="/build/react/islands.js"></script>
   </body>
 </html>

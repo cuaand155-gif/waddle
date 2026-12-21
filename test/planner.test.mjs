@@ -230,7 +230,7 @@ test("normalizeWorkspaceState rejects junk and keeps a usable shape", () => {
   assert.equal(state.name, "My Crew");
   assert.equal(state.privacy, "busy", "unknown privacy falls back to busy/free only");
   assert.equal(state.junk, undefined);
-  assert.deepEqual(state.settings, { weekStartsOn: 1, dayStart: 8, dayEnd: 22, minWindowHours: 8, locked: false });
+  assert.deepEqual(state.settings, { weekStartsOn: 1, dayStart: 8, dayEnd: 22, minWindowHours: 8, locked: false, city: "" });
   assert.equal(state.members.length, 2, "duplicate ids are dropped");
   assert.deepEqual(state.members[0].busy, [], "invalid and reversed intervals are dropped");
   assert.deepEqual(state.members[1].weekly, [], "invalid weekday and reversed times are dropped");
@@ -238,8 +238,8 @@ test("normalizeWorkspaceState rejects junk and keeps a usable shape", () => {
   assert.equal(state.members[1].initials.length, 2);
   assert.equal(state.ideas[0].title, "Brunch");
   assert.deepEqual(state.ideas[0].votes, ["a"], "votes are deduped and limited to real members");
-  assert.equal(state.plan.timing, "week");
-  assert.equal(state.plan.start, undefined);
+  assert.equal(state.plans[0].timing, "week");
+  assert.equal(state.plans[0].start, undefined);
   assert.deepEqual(state.activity.map((entry) => entry.message), ["Something happened"]);
 });
 
@@ -255,7 +255,7 @@ test("normalizeWorkspaceState survives nothing at all", () => {
     const state = normalizeWorkspaceState(input);
     assert.equal(state.name, "Weekend crew");
     assert.deepEqual(state.members, []);
-    assert.equal(state.plan, null);
+    assert.deepEqual(state.plans, []);
   }
 });
 

@@ -70,10 +70,10 @@ test("time votes toggle, and only current members' votes survive saving", () => 
     members: [{ id: "a", name: "A" }],
     plan: { ...weekly, repeat: "sometimes", timeVotes: { "2026-10-01T23:00:00Z": ["a", "gone"] }, rsvp: { at: weekly.chosen, answers: { a: "yes", gone: "no", b: "perhaps" } } },
   });
-  assert.equal(state.plan.repeat, undefined, "unknown repeats become one-offs");
-  assert.deepEqual(state.plan.timeVotes, { "2026-10-01T23:00:00.000Z": ["a"] });
-  assert.deepEqual(state.plan.rsvp.answers, { a: "yes" });
-  assert.equal(state.plan.timeZone, zone);
+  assert.equal(state.plans[0].repeat, undefined, "unknown repeats become one-offs");
+  assert.deepEqual(state.plans[0].timeVotes, { "2026-10-01T23:00:00.000Z": ["a"] });
+  assert.deepEqual(state.plans[0].rsvp.answers, { a: "yes" });
+  assert.equal(state.plans[0].timeZone, zone);
 });
 
 test("a repeating plan exports one event with a rule, in its own time zone", () => {
@@ -143,8 +143,8 @@ test("a plan keeps its comments through normalization, minus people who left", a
     members: [{ id: "a", name: "A" }],
     plan: { activity: "Dinner", comments: [{ id: "c1", memberId: "a", text: "Yum", at: "2026-10-05T09:00:00Z" }, { id: "c2", memberId: "zz", text: "?", at: "2026-10-05T09:00:00Z" }] },
   });
-  assert.deepEqual(state.plan.comments, [{ id: "c1", memberId: "a", text: "Yum", at: "2026-10-05T09:00:00.000Z" }]);
-  assert.equal("comments" in normalizeWorkspaceState({ plan: { activity: "x" } }).plan, false);
+  assert.deepEqual(state.plans[0].comments, [{ id: "c1", memberId: "a", text: "Yum", at: "2026-10-05T09:00:00.000Z" }]);
+  assert.equal("comments" in normalizeWorkspaceState({ plan: { activity: "x" } }).plans[0], false);
 });
 
 test("suggestBestTime: one vote beats more people free, and a later voted time beats a sooner one", async () => {

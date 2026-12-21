@@ -2,7 +2,7 @@
 
 The complete picture of what Waddle is supposed to do, where each piece lives, what proves it works, and what's left. Use it as the checklist before calling Waddle "done", and update it whenever a feature is added or changed. The product rules for what each view may show are in [CLAUDE.md](CLAUDE.md) and win over anything here.
 
-Last checked: 2026-10-19. The privacy update passed 295 unit/API tests and 73 browser tests. See [PROJECT.md](PROJECT.md) for the running plan, [DATA_INVENTORY.md](DATA_INVENTORY.md) for current data flows and [LAUNCH_READINESS.md](LAUNCH_READINESS.md) for public launch work. `rls-server-test.sql` passed 10/10 on the live project 2026-09-27. The live `rls-test.sql` passed 26/26 on 2026-10-19 after profile visibility was restricted; `rls-shares-test.sql` last passed 24/24 on 2026-10-01.
+Last checked: 2026-12-21. PR 37 (several plans, React plan list and card, idea suggestions, guest allowlist, "do it again", Headstart places, three styles, place voting, decide-by) passed 343 unit/API tests and 79 of 80 browser tests after the place-voting commit (LifeBoard link fails on main too). Several plans per group alone passed 316 unit/API tests and 75 of 76 browser tests (the LifeBoard link test fails the same way without this change). Before that, the privacy update passed 295 unit/API tests and 73 browser tests on 2026-10-19. See [PROJECT.md](PROJECT.md) for the running plan, [DATA_INVENTORY.md](DATA_INVENTORY.md) for current data flows and [LAUNCH_READINESS.md](LAUNCH_READINESS.md) for public launch work. `rls-server-test.sql` passed 10/10 on the live project 2026-09-27. The live `rls-test.sql` passed 26/26 on 2026-10-19 after profile visibility was restricted; `rls-shares-test.sql` last passed 24/24 on 2026-10-01.
 
 ## 1. What Waddle is
 
@@ -14,7 +14,8 @@ Live: https://hangout-planner-omega.vercel.app and https://hangout-planner-cuacu
 
 | Layer | What | Where |
 |---|---|---|
-| App | Vanilla JS, no build step: one page plus the public booking page | `index.html`, `app.js`, `styles.css`, `book.html`, `book.js`, `booking-owner.js`, `lib/*.js` |
+| App | Vanilla JS, moving to React one screen at a time: one page plus the public booking page | `index.html`, `app.js`, `styles.css`, `book.html`, `book.js`, `booking-owner.js`, `lib/*.js` |
+| React screens | React 19, TypeScript, Tailwind 4 and shadcn/ui, built by Vite (`npm run build`) into `build/react/islands.js`; each mounts into an element of `index.html` and shares state with `app.js` through `lib/store.js`. Done: the plan list, the plan card (times, best time, RSVP, add to calendar, comments) and "Need ideas?" / "Happening near you". | `src/`, `vite.config.mjs`, `components.json`, `lib/store.js` |
 | Offline / install | Service worker and manifest (installable on a phone home screen) | `sw.js`, `manifest.webmanifest`, `lib/pwa.js` |
 | Server | Vercel functions | `api/workspace.js` (groups), `api/push.js`, `api/notify.js`, `api/cron.js` (notifications), `api/page.js`, `api/og.js` (link previews), `api/groups.js`, `api/calendar.js` (ICS links), `api/google.js` (Google sync), `api/book.js` (booking links), `api/_email.js` (booking emails) |
 | Database | Supabase Postgres with row-level security | Tables: `workspaces`, `profiles`, `friend_requests`, `calendar_shares`, `sharing_settings`, `presence`, `booking_pages`, `bookings`, `google_tokens`, `push_subscriptions`, `notification_log`. Schema in `supabase/schema.sql`; policy checks in `supabase/rls-*.sql` |
@@ -29,6 +30,7 @@ Live: https://hangout-planner-omega.vercel.app and https://hangout-planner-cuacu
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | ✅ set 2026-09-25 | Google Calendar keeps syncing past an hour; booking links check Google while Waddle is closed |
 | `RESEND_API_KEY`, `BOOKING_EMAIL_FROM` | ⬜ not set (needs a domain you own) | Booking confirmation and cancellation emails |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | ✅ set 2026-09-27 | Phone/desktop push notifications |
+| `TICKETMASTER_API_KEY` | ⬜ not set (free key) | "Happening near you": local events as idea suggestions |
 | `CRON_SECRET` (also in Supabase Vault as `waddle_cron_secret`) | ✅ set 2026-09-27 | Supabase `pg_cron` calls `/api/cron` every 15 minutes (plan reminders) and Thursdays 21:00 UTC ("Who's free this weekend?") |
 
 ## 3. Feature inventory
@@ -101,11 +103,18 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Feature | Where | Proven by | Status |
 |---|---|---|---|
 | Propose a plan, vote on times, pick one, RSVP | Tentative plan, `lib/hangout.js` | e2e "propose a plan…" | ✅ |
+| Several plans per group (up to 12): "Make a plan" always starts a new one; a list above the plan card switches between them (dated plans first, then undecided, then finished); each plan keeps its own votes, RSVPs and comments; plan links name their plan (`/p/<group>?plan=<id>`); guests, the bell, nudges and reminders work per plan; an older page that still sends one `plan` changes only that plan | `state.plans`, `normalizePlans` (`lib/planner.js`), `orderPlans`/`findPlan` (`lib/hangout.js`), `#planTabs`, `currentPlan()` (`app.js`), `incomingPlans` (`api/workspace.js`) | e2e "several plans at once…"; `plans` tests; `api` tests "a group keeps several plans…", "an older page that still sends one `plan`…" | ✅ |
 | "Make a plan": set the date and time now, or make it tentative (the plan is on, no date yet); a tentative plan has "Vote on a time" (the times to vote on) and "Suggest a time" (adds a time with your vote, so guests can vote on it too) | Plan dialog and card, `app.js` (`setPlanMode`, `#voteOnTime`, `#suggestTimeForm`) | e2e "Make a plan: set the date and time, or make it tentative…" | ✅ |
 | Best time: one suggested time from the votes and who's free, picked with one tap (never picked by itself) | `#bestTime`, `suggestBestTime`, `whoIsFree` | e2e "the best time follows the votes, and one tap picks it"; `hangout`, `planner` tests | ✅ |
 | Talk the plan over: comments under the plan; members and guests add theirs and delete only their own | `#planChat`, `plan.comments`, `applyGuestUpdate` | e2e "comments: send with Enter…", "a guest talks the plan over…"; `hangout`, `guests` tests | ✅ |
 | Repeating plans (weekly etc.) | `#planRepeat` | e2e "repeating plans roll on…"; `hangout` tests | ✅ |
 | Add to calendar (.ics file or Google link) | `lib/calendar-export.js` | e2e "add to calendar…" (the .ics file and the Google link's contents; Google itself is never opened); `calendar-export` tests | ✅ |
+| "Do it again": a plan that comes back every week, 2 weeks or month with a new date each time; once it happens it opens the next round (fresh vote around one period later, Best time suggests, a person picks) | `rollOverPlan` in `lib/hangout.js`, plan `cadence`/`round`/`lastDoneAt`, repeat menu | `plans` tests; e2e "'do it again' plans…" | ✅ |
+| Place voting (PRD #6): anyone, guests included, adds places (name, optional https link) and votes with the heart; only the adder removes one; "Best place" suggests, a member picks; a save changes only the caller's own places and votes | `lib/places.js`, `mergeMemberPlaces` in `api/workspace.js`, guest `places` action in `lib/guests.js`, "Where" in `PlanCard.tsx` | `places` tests; e2e "vote on a place…" | ✅ |
+| Combined pick (PRD #7): once a time and a place are picked, one line on the card with the RSVP | `combinedPick` in `lib/places.js` | `places` tests; e2e "vote on a place…" | ✅ |
+| Decide-by (PRD #8): optional day on a plan; when it ends with no time picked, one push asks the organizer to pick. Nothing is picked automatically | `decisionOverdue`, `dueDecisions` in `api/cron.js` (reminders job) | `places` tests; notify test "a passed decide-by day…" | ✅ |
+| "Need ideas?": activities that fit the season and group size, tap to add as an idea | `src/islands/IdeaSuggestions.tsx`, `lib/activities.js` | e2e "Need ideas?…"; `suggestions` tests | ✅ |
+| "Happening near you": local events for the group's city (Ticketmaster, only city and dates sent, signed-in only) | `lib/events.js`, `api/calendar.js` `?kind=events`, group setting `city` | `suggestions` tests (faked Ticketmaster); needs `TICKETMASTER_API_KEY` to show live | 🧪 |
 | Activity ideas with photos | Ideas section | e2e "an idea with a photo…"; `idea-photos` tests | ✅ |
 | Notification bell: "X proposed a plan", "you haven't voted", "time chosen", "starts soon" (guests too) | `lib/notifications.js`, `#activityButton` | e2e "the bell…"; `notify` tests | ✅ |
 | Push notifications: opt in with a tap, a new plan reaches your devices | `lib/push.js`, `api/push.js`, `api/notify.js`, `push_subscriptions` | e2e "turn on notifications…" (push service stubbed); `notify` tests; `supabase/rls-server-test.sql` (10/10 on the live project, 2026-09-27) | ✅ (a real phone receiving one: 🙋) |
@@ -128,6 +137,7 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Feature | Where | Proven by | Status |
 |---|---|---|---|
 | Light / dark / auto theme | `lib/appearance.js` | e2e dark smoke; `appearance` tests | ✅ |
+| Three styles: Pebble Pop (default), Ice Clear, Night Out, plus Classic (the original look, where Colour and Appearance apply). Per device, looks only | `lib/styles.js`, `styles.css` (data-style), `index.html` boot script | e2e "the three styles…"; `styles` tests | ✅ |
 | Phone layout, menu drawer with backdrop | `styles.css` | e2e phone tests | ✅ |
 | Install to home screen, works offline | `sw.js`, `lib/pwa.js` | e2e "home screen app" (the shell is cached and the page opens offline; the Install button; the iPhone steps); `pwa` tests | ✅ |
 | Settings: lock group, export, reset | `#settingsButton` | e2e "settings" (lock signed out and in, export, reset) | ✅ |

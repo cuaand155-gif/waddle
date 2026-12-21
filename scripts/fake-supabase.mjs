@@ -51,13 +51,16 @@ export function contains(value, wanted) {
 }
 
 function readPath(row, expression) {
-  const match = /^([a-z0-9_]+)(?:(->>?)([a-z0-9_]+))?$/i.exec(expression);
+  // column, column->key, column->>key, and deeper paths such as column->list->0.
+  const match = /^([a-z0-9_]+)((?:->>?[a-z0-9_]+)*)$/i.exec(expression);
   if (!match) return undefined;
-  const base = row[match[1]];
-  if (!match[2]) return base;
-  const inner = base?.[match[3]];
-  if (match[2] === "->>") return inner === undefined || inner === null ? null : typeof inner === "string" ? inner : JSON.stringify(inner);
-  return inner;
+  let value = row[match[1]];
+  const steps = [...match[2].matchAll(/(->>?)([a-z0-9_]+)/gi)];
+  for (const [index, step] of steps.entries()) {
+    value = value?.[step[2]];
+    if (step[1] === "->>" && index === steps.length - 1) return value === undefined || value === null ? null : typeof value === "string" ? value : JSON.stringify(value);
+  }
+  return value;
 }
 
 function compare(a, b) {
@@ -148,6 +151,15 @@ export function createFakeSupabase({ tables = {}, users = FAKE_USERS, rpc = {} }
   function matching(table, params) {
     const filters = [];
     for (const [column, value] of params) {
+      if (column === "or") {
+        // or=(a.op.value,b.op.value): any one of them.
+        const tests = value.replace(/^\(|\)$/g, "").split(",").map((part) => {
+          const at = part.search(/\.(?:not\.)?(?:eq|neq|gt|gte|lt|lte|is|in|cs)\./);
+          return filterFor(part.slice(0, at), part.slice(at + 1));
+        });
+        filters.push((row) => tests.some((test) => test(row)));
+        continue;
+      }
       if (RESERVED.has(column)) continue;
       filters.push(filterFor(column, value));
     }

@@ -66,8 +66,8 @@ export async function renderCard(preview) {
 
 export default async function handler(request, response) {
   try {
-    const { kind, slug, invite } = queryOf(request);
-    const preview = await loadPreview({ slug, invite, kind }).catch(() => ({ ...GENERIC_PREVIEW }));
+    const { kind, slug, invite, planId } = queryOf(request);
+    const preview = await loadPreview({ slug, invite, kind, planId }).catch(() => ({ ...GENERIC_PREVIEW }));
     const png = await renderCard(preview);
     response.setHeader("Content-Type", "image/png");
     response.setHeader("Cache-Control", "public, max-age=300, s-maxage=300");

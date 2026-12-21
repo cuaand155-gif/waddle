@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import calendarHandler, { isPrivateAddress, normalizeFeedUrl } from "../api/calendar.js";
 import workspaceHandler from "../api/workspace.js";
 import { DEMO_SLUG } from "../lib/checklist.js";
+import { normalizeWorkspaceState } from "../lib/planner.js";
 
 /** Minimal stand-in for the Vercel response object. */
 function mockResponse() {
@@ -73,7 +74,7 @@ test("feed links are normalized and unsafe ones rejected", () => {
 test("the calendar endpoint validates method, url and range before fetching", async () => {
   const wrongMethod = await call(calendarHandler, { method: "GET" });
   assert.equal(wrongMethod.status, 405);
-  assert.equal(wrongMethod.headers.Allow, "POST, OPTIONS");
+  assert.equal(wrongMethod.headers.Allow, "GET, POST, OPTIONS");
 
   const badJson = await call(calendarHandler, { method: "POST", body: "{oops" });
   assert.equal(badJson.status, 400);
@@ -585,10 +586,10 @@ test("the server records completed attendance and keeps another member's RSVP in
   const row = oneGroup(t, { name: "Team", members, plan });
   const saved = await call(workspaceHandler, {
     method: "PUT", query: { slug: "team" }, headers: { authorization: "Bearer other-token" },
-    body: { rev: row.updated_at, state: { ...row.state, plan: { ...plan, rsvp: { at, answers: { a: "no", b: "yes" } } }, hangouts: [{ planId: "fake", at, end, attendees: ["user-1", "user-2"] }] } },
+    body: { rev: row.updated_at, state: { ...row.state, plans: [{ ...plan, rsvp: { at, answers: { a: "no", b: "yes" } } }], hangouts: [{ planId: "fake", at, end, attendees: ["user-1", "user-2"] }] } },
   });
   assert.equal(saved.status, 200);
-  assert.deepEqual(saved.body.state.plan.rsvp.answers, { a: "yes", b: "yes" });
+  assert.deepEqual(saved.body.state.plans[0].rsvp.answers, { a: "yes", b: "yes" });
   assert.deepEqual(saved.body.state.hangouts[0].attendees, ["user-1", "user-2"]);
   assert.equal(saved.body.state.hangouts.some((entry) => entry.planId === "fake"), false, "the browser cannot forge history");
 
@@ -619,7 +620,47 @@ test("a member's save keeps everyone else's comments as they were, and stamps ne
   };
   const saved = await call(workspaceHandler, { method: "PUT", query: { slug: "team" }, headers: { authorization: "Bearer other-token" }, body: { rev: row.updated_at, state: forged } });
   assert.equal(saved.status, 200);
-  const comments = saved.body.state.plan.comments;
+  const comments = saved.body.state.plans[0].comments;
   assert.deepEqual(comments.map((c) => [c.id, c.text]), [["c_ada", "Booked it"], ["c_new", "See you there"]], "Bo deleted only his own and added his own");
   assert.notEqual(comments[1].at, "2020-01-01T00:00:00.000Z", "the server's time, not the browser's");
+});
+
+test("a group keeps several plans: each save matches plans by id, and comments and RSVPs stay per plan", async (t) => {
+  const at = new Date(Date.now() + 86400e3).toISOString();
+  const row = oneGroup(t, normalizeWorkspaceState({
+    name: "Team",
+    members: [{ id: "a", name: "Ada", userId: "user-1" }, { id: "b", name: "Bo", userId: "user-2" }],
+    plans: [
+      { id: "dinner", activity: "Dinner", createdBy: "b", comments: [{ id: "c_bo", memberId: "b", text: "Pizza?", at: "2026-09-21T09:00:00.000Z" }] },
+      { id: "trip", activity: "Ski trip", createdBy: "b", chosen: at, rsvp: { at, answers: { b: "yes" } } },
+    ],
+  }));
+  // Ada adds a third plan and answers the trip; her page dropped Bo's comment and his RSVP.
+  const state = structuredClone(row.state);
+  state.plans[0].comments = [];
+  state.plans[1].rsvp = { at, answers: { a: "yes" } };
+  state.plans.push({ id: "games", activity: "Games night", createdBy: "b" });
+  const saved = await call(workspaceHandler, { method: "PUT", query: { slug: "team" }, headers: SIGNED_IN, body: { rev: row.updated_at, state } });
+  assert.equal(saved.status, 200);
+  const plans = saved.body.state.plans;
+  assert.deepEqual(plans.map((plan) => plan.id), ["dinner", "trip", "games"]);
+  assert.deepEqual(plans[0].comments.map((comment) => comment.id), ["c_bo"], "Bo's comment stays on its own plan");
+  assert.deepEqual(plans[1].rsvp.answers, { a: "yes", b: "yes" }, "each person answers only for themselves");
+  assert.equal(plans[2].createdBy, "a", "a new plan is the caller's, whatever the page says");
+  assert.equal(plans[0].createdBy, "b", "an existing plan keeps its proposer");
+});
+
+test("an older page that still sends one `plan` changes only that plan and never wipes the others", async (t) => {
+  const row = oneGroup(t, normalizeWorkspaceState({
+    name: "Team",
+    members: [{ id: "a", name: "Ada", userId: "user-1" }],
+    plans: [{ id: "dinner", activity: "Dinner" }, { id: "trip", activity: "Ski trip" }],
+  }));
+  const { plans, ...rest } = row.state;
+  const renamed = await call(workspaceHandler, { method: "PUT", query: { slug: "team" }, headers: SIGNED_IN, body: { rev: row.updated_at, state: { ...rest, plan: { ...plans[1], activity: "Snowboard trip" } } } });
+  assert.equal(renamed.status, 200);
+  assert.deepEqual(renamed.body.state.plans.map((plan) => plan.activity), ["Dinner", "Snowboard trip"]);
+  const cleared = await call(workspaceHandler, { method: "PUT", query: { slug: "team" }, headers: SIGNED_IN, body: { rev: row.updated_at, state: { ...rest, plan: null } } });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.state.plans.length, 2, "an old page's empty plan removes nothing");
 });

@@ -8,6 +8,7 @@
 // once the link is turned off) every preview is the same generic Waddle card.
 
 import { normalizeWorkspaceState, slugify } from "../lib/planner.js";
+import { findPlan } from "../lib/hangout.js";
 import { DEMO_SLUG } from "../lib/checklist.js";
 import { inviteIsLive } from "../lib/guests.js";
 import { config, restHeaders } from "./_supabase.js";
@@ -28,9 +29,12 @@ export function cleanText(value, max = 80) {
     .slice(0, max);
 }
 
-/** The preview for one group's state. `kind` is "p" (a plan link) or "g" (the group). */
-export function previewFor(state, { kind = "g" } = {}) {
-  const plan = state?.plan;
+/**
+ * The preview for one group's state. `kind` is "p" (a plan link) or "g" (the
+ * group); `planId` picks which plan a "p" link is about (else the next one).
+ */
+export function previewFor(state, { kind = "g", planId = "" } = {}) {
+  const plan = findPlan(state?.plans, planId);
   const activity = cleanText(plan?.activity);
   const name = cleanText(state?.name, 60) || "Your group";
   const privacy = "No account needed. Guests see busy or free, not calendar event details.";
@@ -61,7 +65,7 @@ export function previewFor(state, { kind = "g" } = {}) {
 }
 
 /** Loads the group (service role, server only) and returns its preview, or the generic one. */
-export async function loadPreview({ slug, invite, kind }) {
+export async function loadPreview({ slug, invite, kind, planId = "" }) {
   const clean = slugify(slug, "");
   if (!clean || clean === DEMO_SLUG || !invite) return { ...GENERIC_PREVIEW };
   const settings = config();
@@ -73,7 +77,7 @@ export async function loadPreview({ slug, invite, kind }) {
     if (!row) return { ...GENERIC_PREVIEW };
     const state = normalizeWorkspaceState(row.state);
     if (!inviteIsLive(state, invite)) return { ...GENERIC_PREVIEW };
-    return previewFor(state, { kind });
+    return previewFor(state, { kind, planId });
   } catch {
     return { ...GENERIC_PREVIEW };
   }
@@ -85,7 +89,8 @@ export function queryOf(request) {
   const pick = (key) => (typeof query[key] === "string" ? query[key] : Array.isArray(query[key]) ? String(query[key][0]) : "");
   const kind = pick("kind") === "p" ? "p" : "g";
   const invite = /^[A-Za-z0-9_-]{16,64}$/.test(pick("i")) ? pick("i") : "";
-  return { kind, slug: slugify(pick("slug"), ""), invite };
+  const planId = kind === "p" && /^[A-Za-z0-9_-]{1,40}$/.test(pick("plan")) ? pick("plan") : "";
+  return { kind, slug: slugify(pick("slug"), ""), invite, planId };
 }
 
 /** This deployment's own https origin. */

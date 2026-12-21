@@ -1,9 +1,12 @@
 // Push notifications for moments in a group, sent by a signed-in member's
 // browser right after they happen:
 //
-//   POST /api/notify { slug, kind: "plan-proposed" }  the caller proposed the plan
-//   POST /api/notify { slug, kind: "time-chosen" }    a time was picked
-//   POST /api/notify { slug, kind: "nudge" }          the proposer nudges people who haven't voted
+//   POST /api/notify { slug, planId, kind: "plan-proposed" }  the caller proposed the plan
+//   POST /api/notify { slug, planId, kind: "time-chosen" }    a time was picked
+//   POST /api/notify { slug, planId, kind: "nudge" }          the proposer nudges people who haven't voted
+//
+// `planId` names which of the group's plans; without it (an older page) the
+// group's first plan is meant.
 //
 // The server checks each claim against the saved group (the caller must be a
 // member; for a proposal or a nudge, the plan's proposer) and sends each moment
@@ -14,6 +17,7 @@
 // holds the plan's title and time, never places or anyone's calendar.
 
 import { normalizeWorkspaceState, slugify } from "../lib/planner.js";
+import { findPlan } from "../lib/hangout.js";
 import { NUDGE_COOLDOWN_MS, hasVotedOnTime, membersWithoutVote } from "../lib/notifications.js";
 import { accountFromToken, bearer, config, jsonBody, send } from "./_supabase.js";
 import { loadRow, updateRow } from "./_store.js";
@@ -48,9 +52,10 @@ async function handle(request, response) {
   const state = normalizeWorkspaceState(row.state);
   const caller = state.members.find((member) => member.userId === account.id);
   if (!caller) return send(response, 403, { error: "Only members of this group can do that." });
-  const plan = state.plan;
+  const planId = typeof body?.planId === "string" ? body.planId.slice(0, 40) : "";
+  const plan = planId ? state.plans.find((entry) => entry.id === planId) : findPlan(state.plans, null);
   if (!plan) return send(response, 409, { error: "There's no plan to talk about." });
-  const link = `/?w=${encodeURIComponent(slug)}#plan`;
+  const link = `/?w=${encodeURIComponent(slug)}#plan=${encodeURIComponent(plan.id)}`;
   const pushOn = Boolean(pushConfig());
 
   if (kind === "plan-proposed") {
@@ -60,7 +65,7 @@ async function handle(request, response) {
       title: `${first(caller)} proposed a plan`,
       body: `${plan.activity} · vote on a time in ${state.name}`,
       url: link,
-      tag: `plan:${slug}`,
+      tag: `plan:${slug}:${plan.id}`,
     });
     return send(response, 200, { sent, push: pushOn });
   }
@@ -72,7 +77,7 @@ async function handle(request, response) {
       title: `${plan.activity}: time chosen`,
       body: `${whenText(plan.chosen, plan.timeZone)}. Tap to say if you're in.`,
       url: link,
-      tag: `plan:${slug}`,
+      tag: `plan:${slug}:${plan.id}`,
     });
     return send(response, 200, { sent, push: pushOn });
   }
@@ -82,16 +87,16 @@ async function handle(request, response) {
   if (plan.chosen) return send(response, 409, { error: "A time is already picked." });
   let waiting = [];
   const outcome = await updateRow(settings.url, settings.key, slug, async (stored) => {
-    const current = stored.plan;
-    if (!current || current.id !== plan.id) return { status: 409, body: { error: "The plan changed. Reload and try again." } };
+    const current = stored.plans.find((entry) => entry.id === plan.id);
+    if (!current) return { status: 409, body: { error: "The plan changed. Reload and try again." } };
     if (current.nudgedAt && Date.now() - new Date(current.nudgedAt).getTime() < NUDGE_COOLDOWN_MS) {
       return { status: 429, body: { error: "You already nudged in the last 12 hours.", nextAt: new Date(new Date(current.nudgedAt).getTime() + NUDGE_COOLDOWN_MS).toISOString() } };
     }
-    waiting = membersWithoutVote(stored);
+    waiting = membersWithoutVote(stored, current);
     const now = new Date().toISOString();
     const next = normalizeWorkspaceState({
       ...stored,
-      plan: { ...current, nudgedAt: now },
+      plans: stored.plans.map((entry) => (entry.id === current.id ? { ...entry, nudgedAt: now } : entry)),
       activity: [{ message: `${first(caller)} nudged people who haven't voted on ${current.activity}`, at: now }, ...stored.activity],
     });
     return { state: next, reply: (saved, rev) => ({ state: memberView(saved), rev }) };
@@ -101,7 +106,7 @@ async function handle(request, response) {
     title: `Vote on a time for ${plan.activity}`,
     body: `${first(caller)} is waiting on your vote in ${state.name}.`,
     url: link,
-    tag: `nudge:${slug}`,
+    tag: `nudge:${slug}:${plan.id}`,
   });
   return send(response, 200, { sent, waiting: waiting.length, push: pushOn, ...outcome.body });
 }

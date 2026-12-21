@@ -1,0 +1,23 @@
+/*
+ * Styles for the React screens: Tailwind utilities and shadcn/ui tokens.
+ * No Tailwind preflight (styles.css already sets the page's base styles), and
+ * the utilities stay unlayered so they win over styles.css's element rules.
+ * Only classes used under src/ are generated.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source(none);
+@source "./";
+
+/* shadcn/ui's colour names, pointing at Waddle's own colours (and so its accent palettes and dark mode). */
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--control-text);
+  --color-primary: var(--purple);
+  --color-primary-foreground: var(--on-accent);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--lavender);
+  --color-border: var(--rule);
+  --color-ring: var(--purple);
+  --font-sans: var(--font-body);
+  --font-serif: var(--font-display);
+}

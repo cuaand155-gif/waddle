@@ -3,13 +3,15 @@ name: run-hangout-planner
 description: Run, start, screenshot and drive Waddle (the hangout-planner web app) locally in headless Chromium, including signed-in friend and sharing features with a fake Supabase. Use when asked to run the app, take a screenshot of it, click through a flow, check a UI change, or run its tests.
 ---
 
-Waddle is a no-build vanilla-JS web app (`index.html` + `app.js`, public booking page `book.html`) with Vercel-style API handlers in `api/`. Locally, `scripts/dev-server.mjs` serves both. Drive it with `.claude/skills/run-hangout-planner/driver.mjs`, a Playwright script that reads one command per line from stdin. For a repeatable check of the main flows, run the browser suite (`npm run test:e2e`, see Test). Both share their browser setup (stubs, seeded storage, error collection) through `session.mjs` in this folder. All paths are relative to the repo root.
+Waddle is a vanilla-JS web app moving to React screen by screen (`index.html` + `app.js`, React screens in `src/` built into `build/react/` by `npm run build`, public booking page `book.html`) with Vercel-style API handlers in `api/`. Locally, `scripts/dev-server.mjs` serves both. Drive it with `.claude/skills/run-hangout-planner/driver.mjs`, a Playwright script that reads one command per line from stdin. For a repeatable check of the main flows, run the browser suite (`npm run test:e2e`, see Test). Both share their browser setup (stubs, seeded storage, error collection) through `session.mjs` in this folder. All paths are relative to the repo root.
 
 ## Prerequisites
 
 Node 22 and Playwright with Chromium are already in this container (`/opt/node22/lib/node_modules/playwright`, browsers in `/opt/pw-browsers`). Don't run `playwright install`. The server has npm dependencies (`@vercel/og` for link-preview cards): run `npm install` once in the repo if `node_modules` is missing. The browser code has none.
 
 ## Start the dev server
+
+Build the React screens first (`npm run build`, under a second); `npm test` and `npm run test:e2e` build on their own.
 
 ```bash
 (PORT=4173 node scripts/dev-server.mjs > /tmp/waddle-dev.log 2>&1 &)

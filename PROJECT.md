@@ -39,6 +39,8 @@ These are ordered by dependency. The operator decisions belong to Alexi; app cha
 
 ## Already delivered
 
+- [x] Several plans per group (up to 12), with a plan switcher above the plan card; plan links, guests, the bell, nudges and reminders work per plan. Older pages that still send one plan only change that plan.
+
 - [x] Multiple groups, multiple friends, friend requests, guest/group invite links, and one-on-one planning.
 - [x] Friend profiles showing completed shared-plan dates and counts. A count rises after a plan ends when both friends RSVP Yes; older plans lost before history was added cannot be recovered.
 - [x] Invite-by-text draft and single-contact picking on supported browsers. Waddle does not send the text automatically.

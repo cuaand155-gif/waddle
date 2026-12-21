@@ -1,5 +1,7 @@
 // A read-only, revocable LifeBoard feed for the account that issued a token.
 // No workspace JSON, contact details, availability or comments leave this route.
+// A plan's place (`location`) is added only when the account opted in to the
+// shared backend's Waddle → Headstart "plans" link (core.has_link_for).
 
 import { createHash, randomBytes } from "node:crypto";
 import { nextOccurrence } from "../lib/hangout.js";
@@ -31,7 +33,27 @@ async function tokenUser(db, token) {
   return row && Date.parse(row.expires_at) > Date.now() ? row.user_id : null;
 }
 
-async function feed(db, userId, now = new Date()) {
+/**
+ * Whether this account turned on a cross-app link in the shared backend
+ * (core.has_link_for, service role). Fails closed: if the function or the
+ * core schema isn't there, or anything goes wrong, the answer is no and the
+ * feed stays as it was.
+ */
+export async function hasLink(db, userId, source, target, scope) {
+  try {
+    const response = await fetch(db.url + "/rest/v1/rpc/has_link_for", {
+      method: "POST",
+      headers: restHeaders(db.key, { "Content-Profile": "core", "Accept-Profile": "core", "Content-Type": "application/json" }),
+      body: JSON.stringify({ p_owner: userId, p_source: source, p_target: target, p_scope: scope }),
+    });
+    if (!response.ok) return false;
+    return (await response.json()) === true;
+  } catch {
+    return false;
+  }
+}
+
+async function feed(db, userId, now = new Date(), { places = false } = {}) {
   const plans = [];
   const hangouts = [];
   const until = now.getTime() + PLAN_DAYS * 86400000;
@@ -59,14 +81,17 @@ async function feed(db, userId, now = new Date()) {
       const slug = String(row.slug || "");
       const group = String(state.name || slug).slice(0, 60);
       const path = "/g/" + encodeURIComponent(slug);
-      const plan = state.plan;
-      const occurrence = nextOccurrence(plan, now);
-      if (occurrence && occurrence.end.getTime() > now.getTime() && occurrence.start.getTime() < until) {
-        plans.push({
-          id: slug + ":" + String(plan.id || "plan") + ":" + occurrence.start.toISOString(),
-          slug, group, title: String(plan.activity || "Plan").slice(0, 80),
-          start: occurrence.start.toISOString(), end: occurrence.end.toISOString(), path,
-        });
+      for (const plan of Array.isArray(state.plans) ? state.plans : state.plan ? [state.plan] : []) {
+        const occurrence = nextOccurrence(plan, now);
+        if (occurrence && occurrence.end.getTime() > now.getTime() && occurrence.start.getTime() < until) {
+          plans.push({
+            id: slug + ":" + String(plan.id || "plan") + ":" + occurrence.start.toISOString(),
+            slug, group, title: String(plan.activity || "Plan").slice(0, 80),
+            start: occurrence.start.toISOString(), end: occurrence.end.toISOString(), path,
+            // The plan's place, only when the account opted in to Headstart's plan link.
+            ...(places && String(plan.location || "").trim() ? { location: String(plan.location).trim().slice(0, 120) } : {}),
+          });
+        }
       }
       for (const entry of normalizeHangouts(state.hangouts)) {
         const at = Date.parse(entry.at);
@@ -101,7 +126,8 @@ async function handle(request, response) {
   if (request.method === "GET") {
     const userId = await tokenUser(db, token);
     if (!userId) return send(response, 401, { error: "This LifeBoard link is invalid or expired." });
-    return send(response, 200, await feed(db, userId));
+    const places = await hasLink(db, userId, "waddle", "headstart", "plans");
+    return send(response, 200, await feed(db, userId, new Date(), { places }));
   }
   const userId = await userFromToken(db.url, db.key, token);
   if (!userId) return send(response, 401, { error: "Sign in to manage your LifeBoard link." });

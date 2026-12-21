@@ -1,6 +1,6 @@
 // Drives Waddle in headless Chromium. Reads one command per line from stdin.
 //
-//   node .claude/skills/run-hangout-planner/driver.mjs [--signed-in] [--group-events] [--google-server] [--theme dark] [--phone] [--base URL] < script
+//   node .claude/skills/run-hangout-planner/driver.mjs [--signed-in] [--group-events] [--google-server] [--theme dark] [--style night-out] [--phone] [--base URL] < script
 //
 // The flags are explained in session.mjs. Screenshots go to $SHOTS (default /tmp/waddle-shots).
 
@@ -21,6 +21,7 @@ const { browser, page, errors } = await openSession({
   groupEvents: flag("--group-events"),
   googleServer: flag("--google-server"),
   theme: option("--theme", "light"),
+  style: option("--style", "classic"),
   phone: flag("--phone"),
 });
 

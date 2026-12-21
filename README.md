@@ -4,21 +4,25 @@ Find the time everyone is actually free, then fill it with something worth doing
 
 **Project context:** [canonical ai-system Waddle packet](https://github.com/cuaand155-gif/ai-system/blob/main/docs/projects/waddle/packet.md). The local running to-do list is [PROJECT.md](PROJECT.md). For the full feature inventory, see [BLUEPRINT.md](BLUEPRINT.md); for public launch requirements, see [LAUNCH_READINESS.md](LAUNCH_READINESS.md).
 
-Waddle is a small web app with no build step. A group shares one link; each
+Waddle is a small web app. A group shares one link; each
 person marks when they're busy — by hand or by importing a calendar — and the
 planner shows the windows where everybody is free, ranked longest first. The
 group collects ideas, votes on them, and pencils in a plan with its own time
 votes and RSVPs. Around that: friends, a "free now" status, per-friend control
 over what of your calendar they see, and a public booking link.
 
-No build step and no frontend framework. The browser code has no dependencies; the server uses one npm package (`@vercel/og` draws link-preview cards), so run `npm install` once before the tests.
+Waddle is moving its screens to React and [shadcn/ui](https://ui.shadcn.com) one at a time. The older screens are plain JavaScript (`app.js`) served as they are. The React screens live in `src/` and `npm run build` (Vite, TypeScript, Tailwind) bundles them into `build/react/`; `index.html` mounts each one into its own element, and both halves share the group through `lib/store.js`. Logic in `lib/` stays plain JavaScript, shared by the browser, the React screens and the server. Run `npm install` once.
+
+So far in React: the plan list (`src/islands/PlanTabs.tsx`), the plan card (`src/islands/PlanCard.tsx`) and the idea suggestions (`src/islands/IdeaSuggestions.tsx`, built with shadcn `Button` and Tailwind). The plan card keeps Waddle's own CSS classes for now; app.js works out what it shows (`planCardModel`) and does every save. Add shadcn components with `npx shadcn@latest add <name>` (settings in `components.json`); they land in `src/components/ui/` and take Waddle's colours from `src/islands.css`, so they follow the accent palettes and dark mode.
 
 ## Run it locally
 
 ```bash
-npm install          # once: the server's npm package
-npm run dev          # http://localhost:4173
-npm test             # unit and API tests
+npm install          # once
+npm run dev          # builds the React screens, then http://localhost:4173
+npm run build        # rebuild the React screens after changing src/
+npm run typecheck    # TypeScript check of src/
+npm test             # unit and API tests (builds first)
 npm run test:e2e     # browser tests in headless Chromium (see below)
 npm test && npm run test:e2e   # everything, before calling a change done
 ```
@@ -138,6 +142,13 @@ time is picked, everyone answers Going, Maybe or Can't make it. A plan can
 repeat every week, every 2 weeks or every month: after each date it rolls on
 to the next by itself, keeping its wall-clock time across daylight-saving
 changes, and each date gets its own RSVPs.
+
+A group can have several plans going at once (up to 12): dinner Friday, a
+trip next month and a birthday. **Make a plan** always starts a new one, and
+once there are two or more, a row of plans above the plan card switches
+between them: the ones with a date first, soonest first, then the ones still
+deciding, then the ones that are over. Each keeps its own votes, RSVPs and
+comments. **Share plan** links to that plan (`/p/<group>?plan=<id>`).
 
 ### Calendars
 
