@@ -429,17 +429,27 @@ async function handle(request, response) {
   // account, not from what the browser says, and the nudge time is the
   // server's (see api/notify.js). Comments: everyone else's stay as stored;
   // the caller can only add or delete their own, and the server stamps the time.
-  if (incoming.plan) {
+  // Each plan is matched with its stored copy by id. An older browser that
+  // still sends one `plan` changes only that plan and keeps the others.
+  incoming.plans = incomingPlans(stored, incoming, payload?.state ?? payload);
+  if (incoming.plans.length) {
     if (authenticatedUser === undefined) authenticatedUser = await userFromToken(url, key, bearer(request));
-    Object.assign(incoming.plan, planAuthorship(stored, incoming, authenticatedUser));
     const caller = authenticatedUser ? stored.members.find((member) => member.userId === authenticatedUser) || incoming.members.find((member) => member.userId === authenticatedUser) : null;
-    incoming.plan.comments = mergeMemberComments(stored.plan, incoming.plan, caller?.id || null);
-    incoming.plan.rsvp = mergeMemberRsvp(stored.plan, incoming.plan, caller?.id || null);
+    for (const plan of incoming.plans) {
+      const before = storedPlan(stored, plan.id);
+      Object.assign(plan, planAuthorship(stored, incoming, authenticatedUser, plan));
+      plan.comments = mergeMemberComments(before, plan, caller?.id || null);
+      plan.rsvp = mergeMemberRsvp(before, plan, caller?.id || null);
+    }
   }
+  delete incoming.plan;
 
   // The invite link and the guests' token hashes are the server's: a member's
   // save can never change or drop them (normalizing prunes removed guests).
-  const hangouts = recordHangouts(stored.hangouts, stored.plan, incoming.plan, stored.members);
+  let hangouts = stored.hangouts;
+  for (const id of new Set([...(stored.plans || []).map((plan) => plan.id), ...incoming.plans.map((plan) => plan.id)])) {
+    hangouts = recordHangouts(hangouts, storedPlan(stored, id), incoming.plans.find((plan) => plan.id === id) || null, stored.members);
+  }
   const next = normalizeWorkspaceState({ ...incoming, hangouts, invite: stored.invite || null, guests: stored.guests || null });
 
   const saved = await saveIfUnchanged(url, key, slug, rev ? rev : null, next);
@@ -455,15 +465,35 @@ async function handle(request, response) {
       persisted: true,
     });
   }
-  if (next.plan && next.plan.id !== stored.plan?.id) await countMetric("plans_created");
-  if (next.plan?.chosen && next.plan.chosen !== stored.plan?.chosen) await countMetric("plans_confirmed");
+  for (const plan of next.plans) {
+    const before = storedPlan(stored, plan.id);
+    if (!before) await countMetric("plans_created");
+    if (plan.chosen && plan.chosen !== before?.chosen) await countMetric("plans_confirmed");
+  }
   return send(response, 200, { slug, state: memberView(normalizeWorkspaceState(saved.row.state)), rev: saved.row.updated_at, persisted: true });
 }
 
+const storedPlan = (stored, id) => (id && (stored.plans || []).find((plan) => plan.id === id)) || null;
+
+/**
+ * The plans a member's save carries. A browser from before several plans
+ * sends `plan` only: that one plan is replaced (or added), and a `plan: null`
+ * from it removes nothing, so an old page can't wipe the group's other plans.
+ */
+export function incomingPlans(stored, incoming, raw = incoming) {
+  if (!raw || Array.isArray(raw.plans) || !("plan" in raw)) return incoming.plans || [];
+  const plans = [...(stored.plans || [])];
+  const one = (incoming.plans || [])[0];
+  if (!one) return plans;
+  const at = plans.findIndex((plan) => plan.id === one.id);
+  if (at >= 0) plans[at] = one;
+  else plans.push(one);
+  return plans;
+}
+
 /** createdBy/createdAt/chosenBy/nudgedAt for a plan being saved by `userId`. */
-export function planAuthorship(stored, incoming, userId) {
-  const plan = incoming.plan;
-  const before = stored.plan && stored.plan.id && stored.plan.id === plan.id ? stored.plan : null;
+export function planAuthorship(stored, incoming, userId, plan = incoming.plans?.[0] || incoming.plan) {
+  const before = storedPlan(stored, plan.id);
   const caller = userId ? stored.members.find((member) => member.userId === userId) || incoming.members.find((member) => member.userId === userId) : null;
   const fields = {};
   if (before) {

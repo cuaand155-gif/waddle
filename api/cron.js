@@ -20,18 +20,19 @@ import { updateRow } from "./_store.js";
 
 const REMINDER_MINUTES = 60;
 
-/** Plans starting within the hour, one entry per group. */
+/** Plans starting within the hour, one entry per plan. */
 export function dueReminders(rows, now = new Date()) {
   const due = [];
   for (const row of rows) {
     const state = normalizeWorkspaceState(row.state);
-    const plan = state.plan;
-    const occurrence = plan && nextOccurrence(plan, now);
-    if (!occurrence) continue;
-    const minutes = Math.round((occurrence.start - now) / 60000);
-    if (minutes <= 0 || minutes > REMINDER_MINUTES) continue;
     const userIds = state.members.filter((member) => member.userId).map((member) => member.userId);
-    due.push({ slug: row.slug, state, plan, occurrence, minutes, userIds });
+    for (const plan of state.plans) {
+      const occurrence = nextOccurrence(plan, now);
+      if (!occurrence) continue;
+      const minutes = Math.round((occurrence.start - now) / 60000);
+      if (minutes <= 0 || minutes > REMINDER_MINUTES) continue;
+      due.push({ slug: row.slug, state, plan, occurrence, minutes, userIds });
+    }
   }
   return due;
 }
@@ -47,7 +48,7 @@ export function isoWeek(date = new Date()) {
 }
 
 async function reminders(settings, now) {
-  const result = await fetch(`${settings.url}/rest/v1/workspaces?${new URLSearchParams({ select: "slug,state", "state->plan": "not.is.null" })}`, { headers: restHeaders(settings.key) });
+  const result = await fetch(`${settings.url}/rest/v1/workspaces?${new URLSearchParams({ select: "slug,state", or: "(state->plans->0.not.is.null,state->plan.not.is.null)" })}`, { headers: restHeaders(settings.key) });
   if (!result.ok) return { checked: 0, sent: 0 };
   const rows = await result.json();
   let sent = 0;

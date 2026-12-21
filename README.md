@@ -139,6 +139,13 @@ repeat every week, every 2 weeks or every month: after each date it rolls on
 to the next by itself, keeping its wall-clock time across daylight-saving
 changes, and each date gets its own RSVPs.
 
+A group can have several plans going at once (up to 12): dinner Friday, a
+trip next month and a birthday. **Make a plan** always starts a new one, and
+once there are two or more, a row of plans above the plan card switches
+between them: the ones with a date first, soonest first, then the ones still
+deciding, then the ones that are over. Each keeps its own votes, RSVPs and
+comments. **Share plan** links to that plan (`/p/<group>?plan=<id>`).
+
 ### Calendars
 
 - **Reading busy times.** Paste any calendar's `.ics` address under Calendar

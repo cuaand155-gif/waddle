@@ -77,8 +77,8 @@ test("a guest sees busy/free and the plan, never names, places, emails or secret
   }
   assert.equal(view.privacy, "busy");
   assert.equal(view.members[0].busy.length, 1, "the busy time itself is still there");
-  assert.equal(view.plan.activity, "Dinner", "the plan itself is shown");
-  assert.equal(view.plan.location, "Luma");
+  assert.equal(view.plans[0].activity, "Dinner", "the plan itself is shown");
+  assert.equal(view.plans[0].location, "Luma");
   assert.equal(view.members[0].hasAccount, true);
   // Members still get names (the group allows them) but never the token hashes.
   const members = JSON.stringify(memberView(state));
@@ -88,7 +88,7 @@ test("a guest sees busy/free and the plan, never names, places, emails or secret
 
 test("a guest can change their own times, votes and RSVP, and nothing else", async () => {
   const { state, memberId } = addGuest(detailedGroup(), { name: "Casey", hash: await hashToken(newGuestToken()) });
-  const at = state.plan.chosen;
+  const at = state.plans[0].chosen;
   const suggested = future(96);
   const result = applyGuestUpdate(state, memberId, {
     self: { name: "Casey K", busy: [{ start: future(30), end: future(31), title: "Secret thing", location: "Home" }], coverage: { from: "2026-01-01", to: "2030-01-01" } },
@@ -104,12 +104,12 @@ test("a guest can change their own times, votes and RSVP, and nothing else", asy
   const casey = next.members.find((member) => member.id === memberId);
   assert.equal(casey.name, "Casey K");
   assert.deepEqual(casey.busy.map((block) => Object.keys(block).sort()), [["end", "source", "start"]], "no names or places on a guest's busy time");
-  assert.deepEqual(next.plan.timeVotes[future(72)], ["m_ada", memberId]);
-  assert.deepEqual(next.plan.timeVotes[suggested], [memberId], "a new future time can be voted for");
-  assert.equal(next.plan.timeVotes["2001-01-01T00:00:00.000Z"], undefined, "not a time in the past");
-  assert.equal(next.plan.rsvp.answers[memberId], "yes");
+  assert.deepEqual(next.plans[0].timeVotes[future(72)], ["m_ada", memberId]);
+  assert.deepEqual(next.plans[0].timeVotes[suggested], [memberId], "a new future time can be voted for");
+  assert.equal(next.plans[0].timeVotes["2001-01-01T00:00:00.000Z"], undefined, "not a time in the past");
+  assert.equal(next.plans[0].rsvp.answers[memberId], "yes");
   assert.deepEqual(next.ideas[0].votes, ["m_ada", memberId]);
-  assert.equal(next.plan.activity, "Dinner");
+  assert.equal(next.plans[0].activity, "Dinner");
   assert.equal(next.name, "Book club");
   assert.equal(next.members.length, 3);
   assert.equal(next.members[0].busy[0].title, "Climbing", "other people's rows are untouched");
@@ -117,10 +117,10 @@ test("a guest can change their own times, votes and RSVP, and nothing else", asy
 
   // An RSVP for some other date doesn't count; clearing works.
   const stale = applyGuestUpdate(next, memberId, { rsvp: { at: future(500), answer: "no" } }).state;
-  assert.equal(stale.plan.rsvp.answers[memberId], "yes");
+  assert.equal(stale.plans[0].rsvp.answers[memberId], "yes");
   const cleared = applyGuestUpdate(next, memberId, { rsvp: { at, answer: null }, timeVotes: [] }).state;
-  assert.equal(cleared.plan.rsvp.answers[memberId], undefined);
-  assert.deepEqual(cleared.plan.timeVotes[future(72)], ["m_ada"]);
+  assert.equal(cleared.plans[0].rsvp.answers[memberId], undefined);
+  assert.deepEqual(cleared.plans[0].timeVotes[future(72)], ["m_ada"]);
 
   assert.equal(applyGuestUpdate(state, "m_ada", { self: { name: "x" } }), null, "a member row is not a guest's to change");
 });
@@ -128,23 +128,25 @@ test("a guest can change their own times, votes and RSVP, and nothing else", asy
 test("guestUpdateFrom reads back exactly what applyGuestUpdate takes", async () => {
   const { state, memberId } = addGuest(detailedGroup(), { name: "Casey", hash: await hashToken(newGuestToken()) });
   const edited = structuredClone(state);
-  edited.plan.timeVotes[future(72)].push(memberId);
-  edited.plan.rsvp = { at: state.plan.chosen, answers: { [memberId]: "maybe" } };
+  edited.plans[0].timeVotes[future(72)].push(memberId);
+  edited.plans[0].rsvp = { at: state.plans[0].chosen, answers: { [memberId]: "maybe" } };
   const update = guestUpdateFrom(normalizeWorkspaceState(edited), memberId);
-  assert.deepEqual(update.timeVotes, [future(72)]);
-  assert.deepEqual(update.rsvp, { at: state.plan.chosen, answer: "maybe" });
+  assert.equal(update.plans.length, 1, "one entry per plan");
+  assert.equal(update.plans[0].planId, state.plans[0].id);
+  assert.deepEqual(update.plans[0].timeVotes, [future(72)]);
+  assert.deepEqual(update.plans[0].rsvp, { at: state.plans[0].chosen, answer: "maybe" });
   const applied = applyGuestUpdate(state, memberId, update).state;
-  assert.equal(applied.plan.rsvp.answers[memberId], "maybe");
+  assert.equal(applied.plans[0].rsvp.answers[memberId], "maybe");
 });
 
 test("removing a guest takes their votes, RSVP and pass with them", async () => {
   const token = newGuestToken();
   const { state, memberId } = addGuest(detailedGroup(), { name: "Casey", hash: await hashToken(token) });
-  const voted = applyGuestUpdate(state, memberId, { timeVotes: [future(72)], rsvp: { at: state.plan.chosen, answer: "yes" }, ideaVotes: ["idea_walk"] }).state;
+  const voted = applyGuestUpdate(state, memberId, { timeVotes: [future(72)], rsvp: { at: state.plans[0].chosen, answer: "yes" }, ideaVotes: ["idea_walk"] }).state;
   assert.equal(await guestForToken(voted, token), memberId);
   const removed = removeGuest(voted, memberId);
   assert.ok(!JSON.stringify(removed).includes(memberId), "no trace of their id");
-  assert.deepEqual(removed.plan.timeVotes[future(72)], ["m_ada"]);
+  assert.deepEqual(removed.plans[0].timeVotes[future(72)], ["m_ada"]);
   assert.deepEqual(removed.ideas[0].votes, ["m_ada"]);
   assert.equal(await guestForToken(removed, token), null);
   assert.equal(removed.activity[0].message, "Casey was removed");
@@ -253,13 +255,13 @@ test("API: a guest joins with a name, votes and RSVPs, and never sees names or p
   const text = JSON.stringify(seen.body);
   for (const secret of ["Climbing", "Basecamp", "Therapy", "ada@example.com", code, stored.guests[guestId].hash]) assert.ok(!text.includes(secret), `leaks ${secret}`);
 
-  const at = seen.body.state.plan.chosen;
+  const at = seen.body.state.plans[0].chosen;
   const voted = await call("POST", { body: { action: "guest-update", invite: code, token, timeVotes: [future(72)], rsvp: { at, answer: "yes" }, plan: { activity: "Hijacked" } } });
   assert.equal(voted.status, 200);
   const after = row().state;
-  assert.deepEqual(after.plan.timeVotes[future(72)], ["m_ada", guestId]);
-  assert.equal(after.plan.rsvp.answers[guestId], "yes");
-  assert.equal(after.plan.activity, "Dinner", "the plan itself is not a guest's to change");
+  assert.deepEqual(after.plans[0].timeVotes[future(72)], ["m_ada", guestId]);
+  assert.equal(after.plans[0].rsvp.answers[guestId], "yes");
+  assert.equal(after.plans[0].activity, "Dinner", "the plan itself is not a guest's to change");
   assert.ok(!JSON.stringify(voted.body).includes("Climbing"));
 
   const again = await call("POST", { body: { action: "guest-join", invite: code, token, name: "Casey" } });
@@ -284,7 +286,7 @@ test("API: turning the link off (or making a new one) locks guests out; only the
   assert.equal(revoked.body.state.invite.revoked, true);
   for (const attempt of [
     call("GET", { headers: { "x-waddle-invite": code, "x-waddle-guest": token } }),
-    call("POST", { body: { action: "guest-update", invite: code, token, rsvp: { at: row().state.plan.chosen, answer: "no" } } }),
+    call("POST", { body: { action: "guest-update", invite: code, token, rsvp: { at: row().state.plans[0].chosen, answer: "no" } } }),
     call("POST", { body: { action: "guest-join", invite: code, token: newGuestToken(), name: "Someone new" } }),
   ]) {
     const result = await attempt;
@@ -314,14 +316,14 @@ test("API: removing a guest removes their votes, and their pass stops working", 
   const token = newGuestToken();
   const joined = await call("POST", { body: { action: "guest-join", invite: code, token, name: "Casey" } });
   const guestId = joined.body.guest.memberId;
-  await call("POST", { body: { action: "guest-update", invite: code, token, timeVotes: [future(72)], ideaVotes: ["idea_walk"], rsvp: { at: row().state.plan.chosen, answer: "yes" } } });
-  assert.ok(JSON.stringify(row().state.plan).includes(guestId));
+  await call("POST", { body: { action: "guest-update", invite: code, token, timeVotes: [future(72)], ideaVotes: ["idea_walk"], rsvp: { at: row().state.plans[0].chosen, answer: "yes" } } });
+  assert.ok(JSON.stringify(row().state.plans[0]).includes(guestId));
 
   assert.equal((await call("POST", { headers: SAM, body: { action: "guest-remove", memberId: guestId } })).status, 403);
   const removed = await call("POST", { headers: ALEXI, body: { action: "guest-remove", memberId: guestId } });
   assert.equal(removed.status, 200);
   assert.ok(!JSON.stringify(row().state).includes(guestId), "no votes, RSVP or pass left");
-  assert.deepEqual(row().state.plan.timeVotes[future(72)], ["m_ada"]);
+  assert.deepEqual(row().state.plans[0].timeVotes[future(72)], ["m_ada"]);
 
   const update = await call("POST", { body: { action: "guest-update", invite: code, token, timeVotes: [future(72)] } });
   assert.equal(update.status, 403);
@@ -374,20 +376,20 @@ test("API: without a database there are no invite links", async () => {
 
 test("a guest adds and deletes only their own comments; the server stamps the time", async () => {
   const { state, memberId } = addGuest(detailedGroup(), { name: "Casey", hash: await hashToken(newGuestToken()) });
-  const planId = state.plan.id;
-  const withAda = normalizeWorkspaceState({ ...state, plan: { ...state.plan, comments: [{ id: "c_ada", memberId: "m_ada", text: "Booked a table", at: "2026-01-01T10:00:00Z" }] } });
+  const planId = state.plans[0].id;
+  const withAda = normalizeWorkspaceState({ ...state, plans: [{ ...state.plans[0], comments: [{ id: "c_ada", memberId: "m_ada", text: "Booked a table", at: "2026-01-01T10:00:00Z" }] }] });
   const now = new Date("2026-10-05T12:00:00Z");
   const added = applyGuestUpdate(withAda, memberId, {
     comments: { planId, keep: ["c_ada"], add: [{ id: "c_me", text: "  Can't wait ", at: "1999-01-01T00:00:00Z", memberId: "m_ada" }] },
   }, now).state;
-  assert.deepEqual(added.plan.comments.map((c) => [c.id, c.memberId, c.text]), [["c_ada", "m_ada", "Booked a table"], ["c_me", memberId, "Can't wait"]]);
-  assert.equal(added.plan.comments[1].at, now.toISOString(), "not the time the guest claimed");
+  assert.deepEqual(added.plans[0].comments.map((c) => [c.id, c.memberId, c.text]), [["c_ada", "m_ada", "Booked a table"], ["c_me", memberId, "Can't wait"]]);
+  assert.equal(added.plans[0].comments[1].at, now.toISOString(), "not the time the guest claimed");
   // Not keeping it deletes theirs, never Ada's.
   const cleared = applyGuestUpdate(added, memberId, { comments: { planId, keep: [], add: [] } }, now).state;
-  assert.deepEqual(cleared.plan.comments.map((c) => c.id), ["c_ada"]);
+  assert.deepEqual(cleared.plans[0].comments.map((c) => c.id), ["c_ada"]);
   // Reading back: kept vs new, against the state the edit started from.
-  assert.deepEqual(guestUpdateFrom(added, memberId, now, withAda).comments, { planId, keep: [], add: [{ id: "c_me", text: "Can't wait" }] });
-  assert.deepEqual(guestUpdateFrom(added, memberId, now, added).comments, { planId, keep: ["c_me"], add: [] });
+  assert.deepEqual(guestUpdateFrom(added, memberId, now, withAda).plans[0].comments, { keep: [], add: [{ id: "c_me", text: "Can't wait" }] });
+  assert.deepEqual(guestUpdateFrom(added, memberId, now, added).plans[0].comments, { keep: ["c_me"], add: [] });
 });
 
 test("a stale guest page never brings comments back, and guests never push others' comments out", async () => {
@@ -395,16 +397,16 @@ test("a stale guest page never brings comments back, and guests never push other
   const now = new Date("2026-10-05T12:00:00Z");
   // A comment from an older plan, sent against a new plan: ignored.
   const other = applyGuestUpdate(state, memberId, { comments: { planId: "plan_old", keep: [], add: [{ id: "c_old", text: "hi" }] } }, now).state;
-  assert.equal(other.plan.comments, undefined);
+  assert.equal(other.plans[0].comments, undefined);
   // A full plan takes no more guest comments, so nobody's history is pushed out.
   const full = Array.from({ length: 100 }, (_, i) => ({ id: `m${i}`, memberId: "m_ada", text: `#${i}`, at: new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString() }));
-  const busy = normalizeWorkspaceState({ ...state, plan: { ...state.plan, comments: full } });
-  const after = applyGuestUpdate(busy, memberId, { comments: { planId: state.plan.id, keep: [], add: [{ id: "c_me", text: "late" }] } }, now).state;
-  assert.equal(after.plan.comments.length, 100);
-  assert.equal(after.plan.comments[0].id, "m0");
+  const busy = normalizeWorkspaceState({ ...state, plans: [{ ...state.plans[0], comments: full }] });
+  const after = applyGuestUpdate(busy, memberId, { comments: { planId: state.plans[0].id, keep: [], add: [{ id: "c_me", text: "late" }] } }, now).state;
+  assert.equal(after.plans[0].comments.length, 100);
+  assert.equal(after.plans[0].comments[0].id, "m0");
   // Ids are cut to 40 characters the same way when checked and when stored.
   const long = "x".repeat(60);
-  const once = applyGuestUpdate(state, memberId, { comments: { planId: state.plan.id, keep: [], add: [{ id: long, text: "a" }] } }, now).state;
-  const twice = applyGuestUpdate(once, memberId, { comments: { planId: state.plan.id, keep: [long], add: [{ id: long, text: "a" }] } }, new Date("2026-10-06T12:00:00Z")).state;
-  assert.deepEqual(twice.plan.comments.map((c) => [c.id.length, c.at]), [[40, now.toISOString()]]);
+  const once = applyGuestUpdate(state, memberId, { comments: { planId: state.plans[0].id, keep: [], add: [{ id: long, text: "a" }] } }, now).state;
+  const twice = applyGuestUpdate(once, memberId, { comments: { planId: state.plans[0].id, keep: [long], add: [{ id: long, text: "a" }] } }, new Date("2026-10-06T12:00:00Z")).state;
+  assert.deepEqual(twice.plans[0].comments.map((c) => [c.id.length, c.at]), [[40, now.toISOString()]]);
 });

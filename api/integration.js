@@ -59,14 +59,15 @@ async function feed(db, userId, now = new Date()) {
       const slug = String(row.slug || "");
       const group = String(state.name || slug).slice(0, 60);
       const path = "/g/" + encodeURIComponent(slug);
-      const plan = state.plan;
-      const occurrence = nextOccurrence(plan, now);
-      if (occurrence && occurrence.end.getTime() > now.getTime() && occurrence.start.getTime() < until) {
-        plans.push({
-          id: slug + ":" + String(plan.id || "plan") + ":" + occurrence.start.toISOString(),
-          slug, group, title: String(plan.activity || "Plan").slice(0, 80),
-          start: occurrence.start.toISOString(), end: occurrence.end.toISOString(), path,
-        });
+      for (const plan of Array.isArray(state.plans) ? state.plans : state.plan ? [state.plan] : []) {
+        const occurrence = nextOccurrence(plan, now);
+        if (occurrence && occurrence.end.getTime() > now.getTime() && occurrence.start.getTime() < until) {
+          plans.push({
+            id: slug + ":" + String(plan.id || "plan") + ":" + occurrence.start.toISOString(),
+            slug, group, title: String(plan.activity || "Plan").slice(0, 80),
+            start: occurrence.start.toISOString(), end: occurrence.end.toISOString(), path,
+          });
+        }
       }
       for (const entry of normalizeHangouts(state.hangouts)) {
         const at = Date.parse(entry.at);

@@ -42,8 +42,8 @@ test("account cleanup preserves a group while removing the departed person's ref
   assert.equal(cleaned.orphaned, false);
   assert.equal(cleaned.state.ownerId, SAM);
   assert.deepEqual(cleaned.state.members.map((person) => person.userId), [SAM]);
-  assert.equal(cleaned.state.plan.comments.length, 1);
-  assert.equal(cleaned.state.plan.comments[0].text, "I'll bring dessert");
+  assert.equal(cleaned.state.plans[0].comments.length, 1);
+  assert.equal(cleaned.state.plans[0].comments[0].text, "I'll bring dessert");
   assert.deepEqual(cleaned.state.ideas[0].votes, ["sam"]);
   assert.deepEqual(cleaned.state.hangouts[0].attendees, [SAM]);
   assert.doesNotMatch(JSON.stringify(cleaned.state), /My private note|alexi@example.com|11111111-1111-1111-1111-111111111111/);
@@ -64,7 +64,7 @@ test("inactive guest data expires, while recent guest data remains", async () =>
   const guest = state.members.find((person) => person.id === first.memberId);
   guest.updatedAt = old;
   guest.updatedAt = "2027-01-01T12:00:00Z"; // A member can edit this field; it must not delay expiry.
-  state.plan.comments.push({ id: "guest", memberId: guest.id, text: "Guest note", at: old });
+  state.plans[0].comments.push({ id: "guest", memberId: guest.id, text: "Guest note", at: old });
   const expired = expireGuestData(state, now);
   assert.equal(expired.expired, 1);
   assert.equal(expired.state.guests?.[guest.id], undefined);

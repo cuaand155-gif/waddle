@@ -238,8 +238,8 @@ test("normalizeWorkspaceState rejects junk and keeps a usable shape", () => {
   assert.equal(state.members[1].initials.length, 2);
   assert.equal(state.ideas[0].title, "Brunch");
   assert.deepEqual(state.ideas[0].votes, ["a"], "votes are deduped and limited to real members");
-  assert.equal(state.plan.timing, "week");
-  assert.equal(state.plan.start, undefined);
+  assert.equal(state.plans[0].timing, "week");
+  assert.equal(state.plans[0].start, undefined);
   assert.deepEqual(state.activity.map((entry) => entry.message), ["Something happened"]);
 });
 
@@ -255,7 +255,7 @@ test("normalizeWorkspaceState survives nothing at all", () => {
     const state = normalizeWorkspaceState(input);
     assert.equal(state.name, "Weekend crew");
     assert.deepEqual(state.members, []);
-    assert.equal(state.plan, null);
+    assert.deepEqual(state.plans, []);
   }
 });
 

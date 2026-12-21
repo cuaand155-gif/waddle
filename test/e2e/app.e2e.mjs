@@ -208,7 +208,7 @@ async function planAndPick(page, { activity = "Board games", location = "Snakes 
   await page.locator(".time-option [data-window]").first().waitFor();
   await page.locator(".time-option [data-window]").first().click();
   await page.locator("#calendarAdd").waitFor();
-  return page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plan);
+  return page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans[0]);
 }
 
 /** The fake database's rows for one table. */
@@ -1294,13 +1294,61 @@ describe("plans", () => {
     assert.equal(await page.locator("#tentativeSuggestions").isVisible(), true);
   });
 
+  browserTest("several plans at once: make a second one, switch between them, each keeps its own votes, remove one", {}, async ({ page, go }) => {
+    await go("/?nosw");
+    const day = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+    // The first plan has a date; with one plan there's no list to switch.
+    await page.locator("#tentativePlanButton").click();
+    await page.fill("#planActivity", "Dinner");
+    await page.fill("#planDate", day);
+    await page.fill("#planFrom", "19:00");
+    await page.fill("#planTo", "21:00");
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await toastSays(page, /Plan made/);
+    assert.equal(await page.locator("#planTabs").isHidden(), true);
+
+    // "Make a plan" again starts a new plan instead of editing this one.
+    await page.locator("#tentativePlanButton").click();
+    assert.equal(await page.locator("#planDialogEyebrow").innerText(), "NEW PLAN");
+    await page.fill("#planActivity", "Ski trip");
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.waitForFunction(() => document.querySelector("#tentativeTitle").textContent === "Ski trip");
+    assert.equal(await page.locator("#planTabs").isVisible(), true);
+    assert.deepEqual(await page.locator("#planTabs [data-plan-tab] strong").allInnerTexts(), ["Dinner", "Ski trip"], "the dated plan first");
+    assert.equal(await page.locator('[data-plan-tab][aria-pressed="true"] strong').innerText(), "Ski trip", "the new plan is on screen");
+
+    // A vote on the trip stays on the trip.
+    await page.locator(".time-option").first().waitFor();
+    await page.locator(".time-option .time-vote").first().click();
+    await toastSays(page, /Vote added/);
+    await page.locator("#planTabs [data-plan-tab]", { hasText: "Dinner" }).click();
+    await page.waitForFunction(() => document.querySelector("#tentativeTitle").textContent === "Dinner");
+    assert.equal(await page.locator("#tentativeBadge").innerText(), "Pencilled in");
+    const plans = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans);
+    assert.deepEqual(plans.map((plan) => plan.activity), ["Dinner", "Ski trip"]);
+    assert.equal(Object.keys(plans[0].timeVotes || {}).length, 0, "no vote on dinner");
+    assert.equal(Object.keys(plans[1].timeVotes || {}).length, 1);
+
+    // Editing the dinner keeps the trip as it is; removing the dinner leaves the trip.
+    await page.locator("#editTentativePlan").click();
+    assert.equal(await page.locator("#planActivity").inputValue(), "Dinner");
+    await page.fill("#planActivity", "Dinner at Luma");
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.waitForFunction(() => document.querySelector("#tentativeTitle").textContent === "Dinner at Luma");
+    await page.locator("#removeTentativePlan").click();
+    await toastSays(page, /Plan removed/);
+    await page.waitForFunction(() => document.querySelector("#tentativeTitle").textContent === "Ski trip");
+    assert.equal(await page.locator("#planTabs").isHidden(), true, "one plan left: no list");
+  });
+
   browserTest("repeating plans roll on to the next date by themselves, with fresh RSVPs, and export as repeating", {}, async ({ page, go }) => {
     await go("/");
     const chosen = localAt(-6, 18);
     await page.evaluate(({ start, end, zone }) => {
       const key = "gatherly-workspace:weekend-crew";
       const saved = JSON.parse(localStorage.getItem(key));
-      saved.plan = { id: "plan_pottery", activity: "Pottery", location: "Clay Studio", audience: "Weekend crew", timing: "week", repeat: "weekly", chosen: start, chosenEnd: end, timeZone: zone, rsvp: { at: start, answers: { demo_jamie: "yes" } }, updatedAt: start };
+      saved.plans = [{ id: "plan_pottery", activity: "Pottery", location: "Clay Studio", audience: "Weekend crew", timing: "week", repeat: "weekly", chosen: start, chosenEnd: end, timeZone: zone, rsvp: { at: start, answers: { demo_jamie: "yes" } }, updatedAt: start }];
       localStorage.setItem(key, JSON.stringify(saved));
     }, { start: chosen.toISOString(), end: localAt(-6, 20).toISOString(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     await go("/");
@@ -1851,7 +1899,7 @@ describe("friends without a group", () => {
     assert.equal(saved.kind, "pair");
     assert.equal(saved.settings.locked, true, "only the two of you can change it");
     assert.deepEqual(saved.members.map((member) => member.userId).sort(), [ALEXI, SAM]);
-    assert.equal(new Date(saved.plan.chosen).getTime(), start);
+    assert.equal(new Date(saved.plans[0].chosen).getTime(), start);
 
     // Starting it again opens the same space, without adding Sam twice.
     await page.locator("#friendsButton").click();
@@ -2057,10 +2105,10 @@ describe("guests: invite links work without an account", () => {
     // Vote on the other time, and RSVP to the picked one.
     await page.locator(".time-vote").first().click();
     await toastSays(page, /Vote added/);
-    await eventually(async () => (await db.group()).plan.timeVotes[localAt(3, 18).toISOString()]?.includes(id), "the vote in the database");
+    await eventually(async () => (await db.group()).plans[0].timeVotes[localAt(3, 18).toISOString()]?.includes(id), "the vote in the database");
     await page.locator('[data-rsvp="yes"]').click();
     await toastSays(page, /You’re going/);
-    await eventually(async () => (await db.group()).plan.rsvp?.answers?.[id] === "yes", "the RSVP in the database");
+    await eventually(async () => (await db.group()).plans[0].rsvp?.answers?.[id] === "yes", "the RSVP in the database");
     assert.match(await page.locator("#rsvpSummary").innerText(), /Going: Casey/);
     assert.equal(await page.locator(".time-option [data-window]").first().isDisabled(), true, "picking the time is the group's");
 
@@ -2149,7 +2197,7 @@ describe("guests: invite links work without an account", () => {
     await toastSays(alexi.page, /Casey removed, with their votes/);
     const after = await db.group();
     assert.ok(!JSON.stringify(after).includes(id), "no row, vote, RSVP or pass left");
-    assert.deepEqual(after.plan.timeVotes[localAt(3, 18).toISOString()], ["m_alexi"]);
+    assert.deepEqual(after.plans[0].timeVotes[localAt(3, 18).toISOString()], ["m_alexi"]);
     assert.deepEqual(after.ideas[0].votes, ["m_alexi"]);
 
     // Casey's next change is refused and the page says why.
@@ -2204,13 +2252,13 @@ describe("guests: invite links work without an account", () => {
     await page.press("#commentText", "Enter");
     await page.locator("#commentList .comment.mine").waitFor();
     const id = await guestId();
-    await eventually(async () => (await db.group()).plan.comments?.some((comment) => comment.memberId === id && comment.text === "Count me in!"), "the comment in the database");
-    assert.equal((await db.group()).plan.comments.length, 2);
+    await eventually(async () => (await db.group()).plans[0].comments?.some((comment) => comment.memberId === id && comment.text === "Count me in!"), "the comment in the database");
+    assert.equal((await db.group()).plans[0].comments.length, 2);
 
     await page.locator("#commentList .comment.mine [data-delete-comment]").click();
     await toastSays(page, /Comment deleted/);
-    await eventually(async () => (await db.group()).plan.comments.length === 1, "the comment gone from the database");
-    assert.equal((await db.group()).plan.comments[0].id, "c_alexi", "Alexi's stays");
+    await eventually(async () => (await db.group()).plans[0].comments.length === 1, "the comment gone from the database");
+    assert.equal((await db.group()).plans[0].comments[0].id, "c_alexi", "Alexi's stays");
   });
 });
 
@@ -2227,7 +2275,9 @@ describe("sharing links", () => {
     assert.equal(await page.evaluate(() => typeof navigator.share), "undefined");
     await page.locator("#sharePlan").click();
     await toastSays(page, /Plan link ready\. Link copied/);
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${state.base}/p/pottery-sh4re`);
+    // A plan link names its plan, so it opens on that one when the group has several.
+    const planId = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:pottery-sh4re")).plans[0].id);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${state.base}/p/pottery-sh4re?plan=${planId}`);
     await page.locator("#shareButton").click();
     await toastSays(page, /Group link ready\. Link copied/);
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${state.base}/g/pottery-sh4re`);
@@ -2243,7 +2293,7 @@ describe("sharing links", () => {
     await page.locator("#shareButton").click();
     await page.waitForFunction(() => window.__shared.length === 2);
     const [plan, group] = await page.evaluate(() => window.__shared);
-    assert.deepEqual(plan, { title: "Pottery night · vote on a time", text: "Vote on a time for Pottery night.", url: `${state.base}/p/pottery-sh4re` });
+    assert.deepEqual(plan, { title: "Pottery night · vote on a time", text: "Vote on a time for Pottery night.", url: `${state.base}/p/pottery-sh4re?plan=${planId}` });
     assert.equal(group.url, `${state.base}/g/pottery-sh4re`);
     assert.match(group.title, /on Waddle$/);
 
@@ -2363,7 +2413,7 @@ describe("notifications", () => {
     soon.setSeconds(0, 0);
     const tables = await fakeDb.tables();
     const group = tables.workspaces[0].state;
-    group.plan = { ...group.plan, chosen: soon.toISOString(), chosenEnd: new Date(soon.getTime() + 2 * 3600e3).toISOString(), chosenBy: "m_alexi" };
+    group.plans = [{ ...group.plans[0], chosen: soon.toISOString(), chosenEnd: new Date(soon.getTime() + 2 * 3600e3).toISOString(), chosenBy: "m_alexi" }];
     await seedGroup(group);
     await go(`/?w=${SLUG}`);
     await page.locator("#guestBanner").waitFor();
@@ -2402,7 +2452,7 @@ describe("notifications", () => {
     await page.locator("#tentativePlanForm button[type=submit]").click();
     const pushed = await eventually(async () => (await fakeDb.tables())._push?.find((entry) => entry.endpoint.endsWith("/sam-browser")), "a push to Sam");
     assert.equal(pushed.encoding, "aes128gcm", "an encrypted Web Push message");
-    assert.equal((await fakeDb.tables()).workspaces[0].state.plan.createdBy, "m_alexi");
+    assert.equal((await fakeDb.tables()).workspaces[0].state.plans[0].createdBy, "m_alexi");
   });
 
   browserTest("the proposer nudges people who haven't voted, once per 12 hours", { db: true, signedIn: true }, async ({ page, go }) => {
@@ -2431,7 +2481,7 @@ describe("notifications", () => {
 });
 
 describe("plans: the best time, and talking it over", () => {
-  const cached = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plan);
+  const cached = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans[0]);
 
   async function proposePlan(page, activity = "Picnic") {
     await page.locator("#tentativePlanButton").click();

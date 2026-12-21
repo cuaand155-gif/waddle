@@ -65,12 +65,12 @@ test("the bell: proposed, not voted yet, time chosen and starting soon, per pers
 
 test("who hasn't voted, and when the proposer may nudge again", () => {
   const state = group();
-  assert.ok(hasVotedOnTime(state.plan, "m_sam"));
-  assert.deepEqual(membersWithoutVote(state).map((member) => member.id), ["m_jordan", "m_casey"], "not the proposer, not Sam");
-  assert.equal(nextNudgeAt(state.plan), null);
+  assert.ok(hasVotedOnTime(state.plans[0], "m_sam"));
+  assert.deepEqual(membersWithoutVote(state, state.plans[0]).map((member) => member.id), ["m_jordan", "m_casey"], "not the proposer, not Sam");
+  assert.equal(nextNudgeAt(state.plans[0]), null);
   const nudged = group({ nudgedAt: new Date().toISOString() });
-  assert.ok(nextNudgeAt(nudged.plan) > new Date());
-  assert.equal(nextNudgeAt(group({ nudgedAt: new Date(Date.now() - NUDGE_COOLDOWN_MS - 1000).toISOString() }).plan), null);
+  assert.ok(nextNudgeAt(nudged.plans[0]) > new Date());
+  assert.equal(nextNudgeAt(group({ nudgedAt: new Date(Date.now() - NUDGE_COOLDOWN_MS - 1000).toISOString() }).plans[0]), null);
 });
 
 test("push helpers: subscriptions are checked before they're stored", () => {
@@ -200,7 +200,7 @@ test("API /api/notify: nudging reaches only people who haven't voted, once per 1
   assert.equal(nudge.body.waiting, 2, "Jordan and the guest");
   assert.deepEqual(sentTo(), ["jordan-phone"], "Sam already voted; the guest has no account");
   const saved = fake.db.workspaces[0].state;
-  assert.ok(saved.plan.nudgedAt);
+  assert.ok(saved.plans[0].nudgedAt);
   assert.match(saved.activity[0].message, /Alexi nudged people who haven't voted on Dinner/);
   const again = await call(notifyHandler, { headers: as("alexi"), body: { slug: "book-club-ab2cd", kind: "nudge" } });
   assert.equal(again.status, 429);
@@ -250,21 +250,21 @@ test("a member's save can't claim someone else's plan; who proposed and who pick
     method: "PUT",
     headers: as("sam"),
     query: { slug: "book-club-ab2cd" },
-    body: { rev: read.body.rev, state: { ...state, plan: { id: "plan_x", activity: "Bowling", timing: "week", createdBy: "m_alexi", nudgedAt: new Date().toISOString() } } },
+    body: { rev: read.body.rev, state: { ...state, plans: [{ id: "plan_x", activity: "Bowling", timing: "week", createdBy: "m_alexi", nudgedAt: new Date().toISOString() }] } },
   });
   assert.equal(put.status, 200);
-  const saved = fake.db.workspaces[0].state.plan;
+  const saved = fake.db.workspaces[0].state.plans[0];
   assert.equal(saved.createdBy, "m_sam", "Sam made it, whatever the browser said");
   assert.equal(saved.nudgedAt, undefined, "a new plan starts un-nudged");
   const picked = await call(workspaceHandler, {
     method: "PUT",
     headers: as("jordan"),
     query: { slug: "book-club-ab2cd" },
-    body: { rev: put.body.rev, state: { ...put.body.state, plan: { ...put.body.state.plan, chosen: new Date(Date.now() + 86400e3).toISOString(), chosenBy: "m_alexi", createdBy: "m_jordan" } } },
+    body: { rev: put.body.rev, state: { ...put.body.state, plans: [{ ...put.body.state.plans[0], chosen: new Date(Date.now() + 86400e3).toISOString(), chosenBy: "m_alexi", createdBy: "m_jordan" }] } },
   });
   assert.equal(picked.status, 200);
-  assert.equal(fake.db.workspaces[0].state.plan.chosenBy, "m_jordan");
-  assert.equal(fake.db.workspaces[0].state.plan.createdBy, "m_sam", "the proposer stays");
+  assert.equal(fake.db.workspaces[0].state.plans[0].chosenBy, "m_jordan");
+  assert.equal(fake.db.workspaces[0].state.plans[0].createdBy, "m_sam", "the proposer stays");
   const counts = Object.fromEntries(fake.db.analytics_daily.map((row) => [row.metric, row.count]));
   assert.deepEqual(counts, { plans_created: 1, plans_confirmed: 1 });
 });
