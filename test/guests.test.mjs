@@ -86,6 +86,26 @@ test("a guest sees busy/free and the plan, never names, places, emails or secret
   assert.ok(!members.includes('"guests"'));
 });
 
+test("the guest view is an allowlist: a field nobody listed never reaches a guest", async () => {
+  const { state } = addGuest(detailedGroup(), { name: "Casey", hash: await hashToken(newGuestToken()) });
+  // Stand-ins for fields a later feature might add to the saved group.
+  state.futureSecret = "top-secret";
+  state.settings.ownerOnly = "settings-secret";
+  state.members[0].privateNote = "member-secret";
+  state.members[0].blocked = [{ days: [1], start: "09:00", end: "17:00", label: "Therapy-label" }];
+  state.ideas[0] = { ...state.ideas[0], addedBy: "idea-secret" };
+  state.plans[0].splits = [{ owes: "plan-secret" }];
+  state.plans[0].comments = [{ id: "c1", memberId: state.members[0].id, text: "hi", at: new Date().toISOString(), ip: "comment-secret" }];
+  const view = guestView(state);
+  const text = JSON.stringify(view);
+  for (const secret of ["top-secret", "settings-secret", "member-secret", "Therapy-label", "idea-secret", "plan-secret", "comment-secret", "hangouts"]) {
+    assert.ok(!text.includes(secret), `the guest view leaks ${secret}`);
+  }
+  assert.deepEqual(view.members[0].blocked, [{ days: [1], start: "09:00", end: "17:00" }], "always-busy hours still read as busy");
+  assert.equal(view.plans[0].comments[0].text, "hi");
+  assert.deepEqual(Object.keys(view).sort(), ["activity", "ideas", "members", "name", "plans", "privacy", "settings", "updatedAt", "version"]);
+});
+
 test("a guest can change their own times, votes and RSVP, and nothing else", async () => {
   const { state, memberId } = addGuest(detailedGroup(), { name: "Casey", hash: await hashToken(newGuestToken()) });
   const at = state.plans[0].chosen;
