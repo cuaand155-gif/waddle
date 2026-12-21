@@ -4,9 +4,11 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./islands.css";
 import { PlanTabs } from "@/islands/PlanTabs";
+import { PlanCard } from "@/islands/PlanCard";
 
 const islands: Record<string, () => ReactNode> = {
   planTabsRoot: () => <PlanTabs />,
+  planCardRoot: () => <PlanCard />,
 };
 
 for (const [id, render] of Object.entries(islands)) {

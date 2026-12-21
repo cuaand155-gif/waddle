@@ -1256,61 +1256,78 @@ function renderIdeas() {
     .join("");
 }
 
-/** Tells the React screens what's on screen (see lib/store.js; the plan list is src/islands/PlanTabs.tsx). */
+/** Tells the React screens what's on screen (see lib/store.js; src/islands/PlanTabs.tsx and PlanCard.tsx). */
 function publishSnapshot(current = currentPlan()) {
-  publish({ plans: session.state.plans || [], currentPlanId: current?.id || null, guest: Boolean(session.guest) });
+  publish({
+    plans: session.state.plans || [],
+    currentPlanId: current?.id || null,
+    guest: Boolean(session.guest),
+    card: current ? planCardModel(current) : null,
+  });
 }
 
 function renderPlan() {
   const plan = currentPlan();
-  const section = $("tentativePlanSection");
-  if (!plan) {
-    section.hidden = true;
-    publishSnapshot(null);
-    renderNudge(null);
-    return;
-  }
-  section.hidden = false;
-  publishSnapshot(plan);
-  $("tentativeTitle").textContent = plan.location ? `${plan.activity} · ${plan.location}` : plan.activity;
+  $("tentativePlanSection").hidden = !plan;
+  publishSnapshot(plan || null);
+}
 
+/** Everything the React plan card (src/islands/PlanCard.tsx) shows, worked out here so it reads one finished picture. */
+function planCardModel(plan) {
   const scope = planScopeLabel(plan);
   const occurrence = nextOccurrence(plan);
   const repeats = plan.repeat && plan.repeat !== "none" ? ` · ${repeatLabel(plan.repeat).toLowerCase()}` : "";
-  $("tentativeTiming").textContent = occurrence
-    ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
-    : `${scope} with ${plan.audience}${repeats}`;
-  $("tentativeBadge").textContent = plan.chosen ? (repeats ? "Repeating" : "Pencilled in") : "No date yet";
-  $("tentativeLabel").textContent = plan.chosen ? "PLAN" : "TENTATIVE PLAN";
-  $("tentativeEyebrow").textContent = plan.chosen ? "IT'S A PLAN" : "TENTATIVE: NO DATE YET";
-  $("tentativeHeading").textContent = plan.chosen ? "See you there" : "It's on. When works?";
-  $("tentativeLead").textContent = plan.chosen ? "The time is picked. Let everyone know if you're in." : "The plan is set; the date isn't. Vote on a time, or suggest one.";
-  // No date yet: the times to vote on open from "Vote on a time"; "Suggest a time" adds one.
-  const noDate = !plan.chosen;
-  $("voteActions").hidden = !noDate;
-  $("voteOnTime").setAttribute("aria-expanded", String(noDate && ui.voteOpen));
-  $("tentativeSuggestions").hidden = noDate && !ui.voteOpen;
-  if (!noDate) $("suggestTimeForm").hidden = true;
-
+  const chosen = Boolean(plan.chosen);
   const candidates = timeOptionsForPlan(plan, { all: true });
-  renderBestTime(plan, candidates);
-  const options = candidates.slice(0, 5);
-  $("tentativeSuggestions").innerHTML = options.length
-    ? `<span>${plan.chosen ? "Other times" : "Tap the heart on every time that works"}</span>${options
-        .map((option) => {
-          const mine = option.voters.includes(memberId);
-          const names = option.voters.map((id) => session.state.members.find((member) => member.id === id)?.name).filter(Boolean);
-          return `<span class="time-option${mine ? " voted" : ""}">` +
-            `<button type="button" class="time-vote" data-vote-time="${option.start.toISOString()}" aria-pressed="${mine}" title="${escapeAttribute(names.length ? `Votes: ${names.join(", ")}` : "No votes yet")}" aria-label="${mine ? "Remove your vote for" : "Vote for"} ${escapeAttribute(formatWindow(option))}">${svgIcon(mine ? "heart-fill" : "heart")} ${option.voters.length}</button>` +
-            `<button type="button" data-window="${option.start.getTime()}" data-window-end="${option.end.getTime()}"${session.guest ? ' disabled title="The group picks the time; vote with the heart"' : ' title="Pick this time"'}>${escapeHtml(formatWindow(option))}</button></span>`;
-        })
-        .join("")}`
-    : '<span>No shared window in that range yet. Suggest a time, or widen the search.</span>';
-
-  renderRsvp(plan, occurrence);
-  renderCalendarAdd(plan);
-  renderNudge(plan);
-  renderComments(plan);
+  const byId = new Map(session.state.members.map((member) => [member.id, member]));
+  return {
+    id: plan.id,
+    chosen,
+    title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
+    timing: occurrence
+      ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
+      : `${scope} with ${plan.audience}${repeats}`,
+    badge: chosen ? (repeats ? "Repeating" : "Pencilled in") : "No date yet",
+    label: chosen ? "PLAN" : "TENTATIVE PLAN",
+    eyebrow: chosen ? "IT'S A PLAN" : "TENTATIVE: NO DATE YET",
+    heading: chosen ? "See you there" : "It's on. When works?",
+    lead: chosen ? "The time is picked. Let everyone know if you're in." : "The plan is set; the date isn't. Vote on a time, or suggest one.",
+    // No date yet: the times to vote on open from "Vote on a time"; "Suggest a time" adds one.
+    voteOpen: Boolean(ui.voteOpen),
+    nudge: nudgeModel(plan),
+    best: bestTimeModel(plan, candidates),
+    optionsLabel: chosen ? "Other times" : "Tap the heart on every time that works",
+    canPick: !session.guest,
+    options: candidates.slice(0, 5).map((option) => {
+      const names = option.voters.map((id) => byId.get(id)?.name).filter(Boolean);
+      return {
+        key: option.start.toISOString(),
+        label: formatWindow(option),
+        votes: option.voters.length,
+        mine: option.voters.includes(memberId),
+        voters: names.length ? `Votes: ${names.join(", ")}` : "No votes yet",
+        start: option.start.getTime(),
+        end: option.end.getTime(),
+      };
+    }),
+    rsvp: rsvpModel(plan, occurrence),
+    calendar: calendarAddModel(plan),
+    canComment: Boolean(me()),
+    comments: (plan.comments || []).map((comment) => {
+      const author = byId.get(comment.memberId);
+      const mine = comment.memberId === memberId;
+      const name = mine ? "You" : author?.name || "Someone";
+      return {
+        id: comment.id,
+        mine,
+        name,
+        initials: author?.initials || initialsFor(name),
+        palette: author?.palette || "avatar-lilac",
+        when: formatRelative(comment.at),
+        text: comment.text,
+      };
+    }),
+  };
 }
 
 /**
@@ -1318,74 +1335,38 @@ function renderPlan() {
  * free. Only a suggestion: someone still taps to pick it, so the group is
  * never committed to a time by itself.
  */
-function renderBestTime(plan, candidates) {
-  const box = $("bestTime");
+function bestTimeModel(plan, candidates) {
+  if (plan.chosen) return null;
   const length = settings().minWindowHours * 3600 * 1000;
   const members = session.state.members.filter((member) => !member.pending);
   const scored = candidates.map((option) => ({
     ...option,
     free: whoIsFree(members, option.start, new Date(Math.min(option.start.getTime() + length, option.end.getTime()))).free.length,
   }));
-  const best = plan.chosen ? null : suggestBestTime(scored, { memberCount: members.length });
-  box.hidden = !best;
-  if (!best) {
-    box.replaceChildren();
-    return;
-  }
-  box.innerHTML = `<span class="best-time-icon">${svgIcon("sparkle")}</span>
-    <div><small>BEST TIME</small><strong>${escapeHtml(formatDayStamp(best.start))} at ${escapeHtml(formatClock(best.start))}</strong>${
-      best.reason ? `<span>${escapeHtml(best.reason)}</span>` : ""
-    }</div>${
-      session.guest
-        ? ""
-        : `<button type="button" class="primary-button small" data-pick-best="${best.start.getTime()}" data-pick-end="${best.end.getTime()}">Pick it</button>`
-    }`;
+  const best = suggestBestTime(scored, { memberCount: members.length });
+  if (!best) return null;
+  return {
+    when: `${formatDayStamp(best.start)} at ${formatClock(best.start)}`,
+    reason: best.reason || "",
+    start: best.start.getTime(),
+    end: best.end.getTime(),
+  };
 }
 
-$("bestTime").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-pick-best]");
-  if (button) pickPlanTime(new Date(Number(button.dataset.pickBest)), Number(button.dataset.pickEnd));
+/* What the React plan card can ask for */
+
+provide("sharePlan", () => sharePlan());
+provide("editPlan", () => {
+  ui.pendingWindow = null;
+  openPlanDialog(currentPlan());
+});
+provide("pickTime", (start, end) => pickPlanTime(new Date(start), end || null));
+provide("toggleVotes", () => {
+  ui.voteOpen = !ui.voteOpen;
+  renderPlan();
 });
 
-/* Talking the plan over */
-
-const COMMENT_PREVIEW = 6;
-
-function renderComments(plan) {
-  const comments = plan.comments || [];
-  const list = $("commentList");
-  const expanded = list.dataset.expanded === "1";
-  const shown = expanded ? comments : comments.slice(-COMMENT_PREVIEW);
-  const hidden = comments.length - shown.length;
-  const byId = new Map(session.state.members.map((member) => [member.id, member]));
-  $("planChatLabel").textContent = comments.length ? `Talk it over · ${comments.length}` : "Talk it over";
-  list.innerHTML =
-    (hidden ? `<button type="button" class="text-button comment-more" data-more-comments>Show ${hidden} earlier</button>` : "") +
-    shown
-      .map((comment) => {
-        const author = byId.get(comment.memberId);
-        const mine = comment.memberId === memberId;
-        const name = mine ? "You" : author?.name || "Someone";
-        return `<div class="comment${mine ? " mine" : ""}">
-          <span class="avatar ${escapeAttribute(author?.palette || "avatar-lilac")}">${escapeHtml(author?.initials || initialsFor(name))}</span>
-          <div><p><strong>${escapeHtml(name)}</strong><small>${escapeHtml(formatRelative(comment.at))}</small></p><p class="comment-text">${escapeHtml(comment.text)}</p></div>
-          ${mine ? `<button type="button" class="comment-delete" data-delete-comment="${escapeAttribute(comment.id)}" aria-label="Delete your comment">${svgIcon("x")}</button>` : ""}
-        </div>`;
-      })
-      .join("");
-  // Not part of the group yet (behind the gate): nothing to say as.
-  $("commentForm").hidden = !me();
-}
-
-$("commentList").addEventListener("click", async (event) => {
-  if (event.target.closest("[data-more-comments]")) {
-    $("commentList").dataset.expanded = "1";
-    renderComments(currentPlan());
-    return;
-  }
-  const remove = event.target.closest("[data-delete-comment]");
-  if (!remove) return;
-  const id = remove.dataset.deleteComment;
+provide("deleteComment", async (id) => {
   const planId = currentPlan()?.id;
   await mutate((draft) => {
     const plan = planIn(draft, planId);
@@ -1394,15 +1375,11 @@ $("commentList").addEventListener("click", async (event) => {
   showToast("Comment deleted.");
 });
 
-$("commentForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const field = $("commentText");
-  const text = field.value.trim();
+/** Returns whether the comment landed, so the card can give the words back if it didn't (offline guest, a lost race). */
+provide("addComment", async (text) => {
   const planId = currentPlan()?.id;
-  if (!text || !planId || !me()) return;
+  if (!text || !planId || !me()) return false;
   const id = createId("c");
-  field.value = "";
-  field.style.height = "";
   await mutate(
     (draft) => {
       const plan = planIn(draft, planId);
@@ -1410,26 +1387,8 @@ $("commentForm").addEventListener("submit", async (event) => {
     },
     { note: `${displayName()} commented on the plan` }
   );
-  // Didn't go through (offline guest, a lost race): give the words back.
-  const landed = (planIn(session.state, planId)?.comments || []).some((comment) => comment.id === id);
-  if (!landed && !field.value) field.value = text;
+  return (planIn(session.state, planId)?.comments || []).some((comment) => comment.id === id);
 });
-
-$("commentText").addEventListener("keydown", (event) => {
-  // Enter sends; Shift+Enter starts a new line.
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-    event.preventDefault();
-    $("commentForm").requestSubmit();
-  }
-});
-
-if (!CSS.supports("field-sizing", "content")) {
-  $("commentText").addEventListener("input", (event) => {
-    const field = event.target;
-    field.style.height = "";
-    field.style.height = `${Math.min(field.scrollHeight, 140)}px`;
-  });
-}
 
 /** Suggested windows plus any time someone has voted for, most votes first (five, or `all`). */
 function timeOptionsForPlan(plan, { all = false } = {}) {
@@ -1448,24 +1407,19 @@ function timeOptionsForPlan(plan, { all = false } = {}) {
     .slice(0, all ? undefined : 5);
 }
 
-function renderRsvp(plan, occurrence) {
-  const row = $("rsvpRow");
-  row.hidden = !occurrence;
-  if (!occurrence) return;
-  const mine = rsvpAnswers(plan, occurrence)[memberId];
-  for (const button of row.querySelectorAll("[data-rsvp]")) {
-    const active = button.dataset.rsvp === mine;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  }
+function rsvpModel(plan, occurrence) {
+  if (!occurrence) return null;
   const groups = rsvpSummary(plan, occurrence, session.state.members);
   const names = (list) => list.map((member) => member.name).join(", ");
-  $("rsvpSummary").textContent = [
-    groups.yes.length ? `Going: ${names(groups.yes)}` : "",
-    groups.maybe.length ? `Maybe: ${names(groups.maybe)}` : "",
-    groups.no.length ? `Can’t: ${names(groups.no)}` : "",
-    groups.waiting.length ? `${groups.waiting.length} haven’t answered` : "",
-  ].filter(Boolean).join(" · ");
+  return {
+    mine: rsvpAnswers(plan, occurrence)[memberId] || null,
+    summary: [
+      groups.yes.length ? `Going: ${names(groups.yes)}` : "",
+      groups.maybe.length ? `Maybe: ${names(groups.maybe)}` : "",
+      groups.no.length ? `Can’t: ${names(groups.no)}` : "",
+      groups.waiting.length ? `${groups.waiting.length} haven’t answered` : "",
+    ].filter(Boolean).join(" · "),
+  };
 }
 
 /* Add to calendar */
@@ -1479,27 +1433,21 @@ function addedKey(plan) {
   return `${planUid(plan, session.slug)}|${plan.chosen}|${plan.chosenEnd || ""}|${plan.repeat || "none"}`;
 }
 
-function renderCalendarAdd(plan) {
-  const row = $("calendarAdd");
-  if (!plan?.chosen) {
-    row.hidden = true;
-    return;
-  }
-  row.hidden = false;
-  $("addToGoogle").href = googleCalendarUrl(plan, { url: groupLink({ invite: false }) }) || "#";
-
+function calendarAddModel(plan) {
+  if (!plan?.chosen) return null;
   const record = addedRecords()[addedKey(plan)] || {};
-  $("addToGoogle").textContent = record.google ? "Added to Google ✓" : "Google Calendar";
-  $("addToGoogle").classList.toggle("done", Boolean(record.google));
-  $("downloadIcs").textContent = record.ics ? "Downloaded ✓" : "Apple / Outlook";
-  $("downloadIcs").classList.toggle("done", Boolean(record.ics));
-  // Google's add link can't tell it's the same event, so say so plainly
-  // rather than letting a second tap quietly make a duplicate.
-  $("calendarAddNote").textContent = record.google
-    ? "Already added to Google from this device — only add again if you deleted it."
-    : record.ics
-      ? "Opening the file again updates the same event rather than adding another."
-      : "";
+  return {
+    googleUrl: googleCalendarUrl(plan, { url: groupLink({ invite: false }) }) || "#",
+    google: Boolean(record.google),
+    ics: Boolean(record.ics),
+    // Google's add link can't tell it's the same event, so say so plainly
+    // rather than letting a second tap quietly make a duplicate.
+    note: record.google
+      ? "Already added to Google from this device — only add again if you deleted it."
+      : record.ics
+        ? "Opening the file again updates the same event rather than adding another."
+        : "",
+  };
 }
 
 function markAdded(plan, kind) {
@@ -1509,7 +1457,7 @@ function markAdded(plan, kind) {
   // Keep the record small: drop the oldest beyond 50 plans.
   const entries = Object.entries(records).sort((a, b) => String(b[1].google || b[1].ics).localeCompare(String(a[1].google || a[1].ics)));
   writeJson(STORAGE.added, Object.fromEntries(entries.slice(0, 50)));
-  renderCalendarAdd(plan);
+  renderPlan();
 }
 
 function planScopeLabel(plan) {
@@ -2554,7 +2502,6 @@ $("inviteButton").addEventListener("click", () => {
 });
 
 $("shareButton").addEventListener("click", shareGroup);
-$("sharePlan").addEventListener("click", sharePlan);
 $("copyInviteLink").addEventListener("click", () => shareInvite("Invite link ready."));
 
 // "Plan something" under the selected window: the plan form opens with that time already picked.
@@ -2566,12 +2513,12 @@ $("planButton").addEventListener("click", () => {
   openPlanDialog(null);
 });
 
-$("addToGoogle").addEventListener("click", () => {
+provide("addedToGoogle", () => {
   const plan = currentPlan();
   if (plan?.chosen) markAdded(plan, "google");
 });
 
-$("downloadIcs").addEventListener("click", () => {
+provide("downloadIcs", () => {
   const plan = currentPlan();
   const ics = plan && buildPlanIcs(plan, { slug: session.slug, url: groupLink({ invite: false }) });
   if (!ics) return;
@@ -3187,10 +3134,6 @@ $("tentativePlanButton").addEventListener("click", () => {
   ui.pendingWindow = null;
   openPlanDialog(null);
 });
-$("editTentativePlan").addEventListener("click", () => {
-  ui.pendingWindow = null;
-  openPlanDialog(currentPlan());
-});
 
 // What the React plan list (src/islands/PlanTabs.tsx) can ask for.
 provide("newPlan", () => {
@@ -3200,7 +3143,6 @@ provide("newPlan", () => {
 provide("selectPlan", (id) => {
   ui.planId = id;
   ui.voteOpen = false;
-  $("commentList").dataset.expanded = "";
   renderPlan();
 });
 $("tentativePlanDialog").addEventListener("close", () => {
@@ -3285,30 +3227,12 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
   else if (saved && !previous) announce("plan-proposed", plan.id);
 });
 
-$("voteOnTime").addEventListener("click", () => {
-  ui.voteOpen = !ui.voteOpen;
-  renderPlan();
-  if (ui.voteOpen) $("tentativeSuggestions").querySelector(".time-vote")?.focus();
-});
-
-$("suggestTimeButton").addEventListener("click", () => {
-  const form = $("suggestTimeForm");
-  form.hidden = !form.hidden;
-  $("suggestTimeButton").setAttribute("aria-expanded", String(!form.hidden));
-  if (form.hidden) return;
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  $("suggestDate").value ||= dateInputValue(tomorrow);
-  $("suggestFrom").value ||= "18:00";
-  $("suggestDate").focus();
-});
-
 // A suggested time is a time option with your vote on it, so everyone (guests too) can vote for it.
-$("suggestTimeForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const start = new Date(`${$("suggestDate").value}T${$("suggestFrom").value}`);
-  if (Number.isNaN(start.getTime())) return showToast("Pick a day and a time.");
-  if (start <= new Date()) return showToast("Pick a time that hasn't happened yet.");
+// Returns true once it's added, so the card can close its form.
+provide("suggestTime", async (day, from) => {
+  const start = new Date(`${day}T${from}`);
+  if (Number.isNaN(start.getTime())) return showToast("Pick a day and a time."), false;
+  if (start <= new Date()) return showToast("Pick a time that hasn't happened yet."), false;
   const key = start.toISOString();
   const planId = currentPlan()?.id;
   await mutate((draft) => {
@@ -3316,17 +3240,13 @@ $("suggestTimeForm").addEventListener("submit", async (event) => {
     if (!plan || (plan.timeVotes?.[key] || []).includes(memberId)) return;
     plan.timeVotes = toggleTimeVote(plan.timeVotes, key, memberId);
   });
-  $("suggestTimeForm").hidden = true;
-  $("suggestTimeButton").setAttribute("aria-expanded", "false");
   ui.voteOpen = true;
   renderPlan();
   showToast(`Suggested ${formatDayStamp(start)} at ${formatClock(start)}, with your vote. Others can vote on it now.`);
+  return true;
 });
 
-$("rsvpRow").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-rsvp]");
-  if (!button) return;
-  const answer = button.dataset.rsvp;
+provide("rsvp", async (answer) => {
   let result = null;
   const planId = currentPlan()?.id;
   await mutate((draft) => {
@@ -3339,7 +3259,7 @@ $("rsvpRow").addEventListener("click", async (event) => {
   showToast(result === "yes" ? "You’re going." : result === "maybe" ? "Marked as maybe." : result === "no" ? "Got it — you can’t make it." : "Answer cleared.");
 });
 
-$("removeTentativePlan").addEventListener("click", async () => {
+provide("removePlan", async () => {
   const removing = currentPlan();
   if (!removing) return;
   await mutate((draft) => {
@@ -3349,23 +3269,15 @@ $("removeTentativePlan").addEventListener("click", async () => {
   showToast("Plan removed.");
 });
 
-$("tentativeSuggestions").addEventListener("click", async (event) => {
-  const vote = event.target.closest("[data-vote-time]");
-  if (vote) {
-    const key = vote.dataset.voteTime;
-    const planId = currentPlan()?.id;
-    const adding = !(planIn(session.state, planId)?.timeVotes?.[key] || []).includes(memberId);
-    await mutate((draft) => {
-      const plan = planIn(draft, planId);
-      if (!plan) return;
-      plan.timeVotes = toggleTimeVote(plan.timeVotes, key, memberId);
-    });
-    showToast(adding ? "Vote added." : "Vote removed.");
-    return;
-  }
-  const button = event.target.closest("[data-window]");
-  if (!button) return;
-  await pickPlanTime(new Date(Number(button.dataset.window)), button.dataset.windowEnd ? Number(button.dataset.windowEnd) : null);
+provide("voteTime", async (key) => {
+  const planId = currentPlan()?.id;
+  const adding = !(planIn(session.state, planId)?.timeVotes?.[key] || []).includes(memberId);
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan) return;
+    plan.timeVotes = toggleTimeVote(plan.timeVotes, key, memberId);
+  });
+  showToast(adding ? "Vote added." : "Vote removed.");
 });
 
 /**
@@ -4263,26 +4175,25 @@ async function announce(kind, planId = currentPlan()?.id) {
 }
 
 /** "Nudge people who haven't voted": only for whoever proposed the plan, once per 12 hours. */
-function renderNudge(plan) {
-  const button = $("nudgeVoters");
+function nudgeModel(plan) {
   const mine = Boolean(plan && !plan.chosen && plan.createdBy === memberId && ui.user && !session.guest && session.persisted);
-  button.hidden = !mine;
-  if (!mine) return;
+  if (!mine) return null;
   const waiting = membersWithoutVote(session.state, plan).length;
   const next = nextNudgeAt(plan);
-  button.disabled = Boolean(next) || !waiting;
-  button.textContent = next
-    ? `Nudged · you can nudge again ${new Date(next).toDateString() === new Date().toDateString() ? "at" : `${formatDayStamp(next)},`} ${formatClock(next)}`
-    : waiting
-      ? `Nudge people who haven't voted (${waiting})`
-      : "Everyone has voted";
+  return {
+    disabled: Boolean(next) || !waiting,
+    text: next
+      ? `Nudged · you can nudge again ${new Date(next).toDateString() === new Date().toDateString() ? "at" : `${formatDayStamp(next)},`} ${formatClock(next)}`
+      : waiting
+        ? `Nudge people who haven't voted (${waiting})`
+        : "Everyone has voted",
+  };
 }
 
-$("nudgeVoters").addEventListener("click", async () => {
-  $("nudgeVoters").disabled = true;
+provide("nudge", async () => {
   const result = await announce("nudge", currentPlan()?.id);
   if (!result) {
-    renderNudge(currentPlan());
+    renderPlan();
     showToast("Sign in to nudge people.");
     return;
   }
@@ -4291,7 +4202,7 @@ $("nudgeVoters").addEventListener("click", async () => {
     session.rev = result.payload.rev || session.rev;
     writeJson(STORAGE.cache(session.slug), session.state);
     render();
-  } else renderNudge(currentPlan());
+  } else renderPlan();
   if (!result.ok) {
     showToast(result.payload.error || "Couldn't nudge right now.");
     return;

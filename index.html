@@ -140,59 +140,7 @@
 
           <section class="tentative-section" id="tentativePlanSection" hidden>
             <div id="planTabsRoot"></div>
-            <div class="section-heading compact">
-              <div><p class="eyebrow" id="tentativeEyebrow">JUST A THOUGHT</p><h2 id="tentativeHeading">Keep a maybe on the calendar</h2><p id="tentativeLead">Save the idea now and find the best time with your group later.</p></div>
-              <div class="heading-actions">
-                <button class="text-button member-only" id="nudgeVoters" hidden>Nudge people who haven't voted</button>
-                <button class="text-button" id="sharePlan"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg> Share plan</button>
-                <button class="text-button member-only" id="editTentativePlan">Edit plan <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-                <button class="text-button subtle member-only" id="removeTentativePlan">Remove</button>
-              </div>
-            </div>
-            <article class="tentative-card">
-              <div class="tentative-icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></div>
-              <div class="tentative-details">
-                <span class="tentative-label" id="tentativeLabel">TENTATIVE PLAN</span>
-                <h3 id="tentativeTitle"></h3>
-                <p id="tentativeTiming"></p>
-                <div class="best-time" id="bestTime" hidden></div>
-                <div class="vote-actions" id="voteActions" hidden>
-                  <button class="outline-button" type="button" id="voteOnTime" aria-expanded="false" aria-controls="tentativeSuggestions"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> Vote on a time</button>
-                  <button class="outline-button" type="button" id="suggestTimeButton" aria-expanded="false" aria-controls="suggestTimeForm"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Suggest a time</button>
-                </div>
-                <form class="suggest-time" id="suggestTimeForm" hidden>
-                  <div><label class="field-label" for="suggestDate">Day</label><input class="text-input" type="date" id="suggestDate" required /></div>
-                  <div><label class="field-label" for="suggestFrom">Starts at</label><input class="text-input" type="time" id="suggestFrom" step="900" required /></div>
-                  <button class="primary-button small" type="submit">Add this time</button>
-                </form>
-                <div class="suggestions" id="tentativeSuggestions"></div>
-                <div class="rsvp" id="rsvpRow" hidden>
-                  <span>Are you in?</span>
-                  <div class="rsvp-buttons" role="group" aria-label="Your answer">
-                    <button type="button" data-rsvp="yes">Going</button>
-                    <button type="button" data-rsvp="maybe">Maybe</button>
-                    <button type="button" data-rsvp="no">Can’t make it</button>
-                  </div>
-                  <small id="rsvpSummary"></small>
-                </div>
-                <div class="calendar-add" id="calendarAdd" hidden>
-                  <span>Add to your calendar</span>
-                  <a class="calendar-add-button" id="addToGoogle" href="#" target="_blank" rel="noopener">Google Calendar</a>
-                  <button class="calendar-add-button" type="button" id="downloadIcs">Apple / Outlook</button>
-                  <small id="calendarAddNote"></small>
-                </div>
-                <div class="plan-chat" id="planChat">
-                  <p class="plan-chat-label" id="planChatLabel">Talk it over</p>
-                  <div class="comment-list" id="commentList" aria-live="polite"></div>
-                  <form class="comment-form" id="commentForm">
-                    <label class="sr-only" for="commentText">Comment on the plan</label>
-                    <textarea class="text-input" id="commentText" rows="1" maxlength="500" placeholder="Add a comment…"></textarea>
-                    <button class="outline-button" type="submit" id="commentSend">Send</button>
-                  </form>
-                </div>
-              </div>
-              <span class="tentative-badge" id="tentativeBadge">Not confirmed</span>
-            </article>
+            <div id="planCardRoot"></div>
           </section>
 
           <div class="section-heading" id="availability">

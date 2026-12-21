@@ -2,11 +2,35 @@ import { useSyncExternalStore } from "react";
 import { act, getSnapshot, subscribe } from "/lib/store.js";
 import type { Plan } from "/lib/hangout.js";
 
+/** The plan card as app.js works it out (planCardModel in app.js). */
+export interface PlanCardModel {
+  id: string;
+  chosen: boolean;
+  title: string;
+  timing: string;
+  badge: string;
+  label: string;
+  eyebrow: string;
+  heading: string;
+  lead: string;
+  voteOpen: boolean;
+  nudge: { disabled: boolean; text: string } | null;
+  best: { when: string; reason: string; start: number; end: number } | null;
+  optionsLabel: string;
+  canPick: boolean;
+  options: { key: string; label: string; votes: number; mine: boolean; voters: string; start: number; end: number }[];
+  rsvp: { mine: "yes" | "maybe" | "no" | null; summary: string } | null;
+  calendar: { googleUrl: string; google: boolean; ics: boolean; note: string } | null;
+  canComment: boolean;
+  comments: { id: string; mine: boolean; name: string; initials: string; palette: string; when: string; text: string }[];
+}
+
 /** What app.js publishes after each render (see /lib/store.js). */
 export interface WaddleSnapshot {
   plans: Plan[];
   currentPlanId: string | null;
   guest: boolean;
+  card: PlanCardModel | null;
 }
 
 /** The latest snapshot from app.js, or null before its first render. */
@@ -18,4 +42,17 @@ export function useWaddle(): WaddleSnapshot | null {
 export const actions = {
   selectPlan: (id: string) => act("selectPlan", id),
   newPlan: () => act("newPlan"),
+  sharePlan: () => act("sharePlan"),
+  editPlan: () => act("editPlan"),
+  removePlan: () => act("removePlan"),
+  nudge: () => act("nudge"),
+  toggleVotes: () => act("toggleVotes"),
+  voteTime: (key: string) => act("voteTime", key),
+  pickTime: (start: number, end: number) => act("pickTime", start, end),
+  suggestTime: (day: string, from: string) => act("suggestTime", day, from) as Promise<boolean> | undefined,
+  rsvp: (answer: "yes" | "maybe" | "no") => act("rsvp", answer),
+  addedToGoogle: () => act("addedToGoogle"),
+  downloadIcs: () => act("downloadIcs"),
+  addComment: (text: string) => act("addComment", text) as Promise<boolean> | undefined,
+  deleteComment: (id: string) => act("deleteComment", id),
 };
