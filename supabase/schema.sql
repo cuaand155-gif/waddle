@@ -454,6 +454,90 @@ create policy "Users delete their own upkeep"
   on public.friend_upkeep for delete to authenticated using (auth.uid() = user_id);
 
 -- ---------------------------------------------------------------------------
+-- Friend invite links: a one-time, expiring code for a friend, with no group.
+-- Only a hash of the code is stored (lib/invites.js). The owner sees their own
+-- invites; redeeming goes through redeem_friend_invite, which runs as the
+-- function owner so the code is checked and used in one step.
+
+create table if not exists public.friend_invites (
+  id uuid primary key default gen_random_uuid(),
+  inviter_id uuid not null references auth.users(id) on delete cascade,
+  token_hash text not null unique check (length(token_hash) = 64),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  redeemed_by uuid references auth.users(id) on delete set null,
+  redeemed_at timestamptz
+);
+
+create index if not exists friend_invites_inviter on public.friend_invites (inviter_id, created_at desc);
+
+alter table public.friend_invites enable row level security;
+
+drop policy if exists "Inviters read their own invites" on public.friend_invites;
+create policy "Inviters read their own invites"
+  on public.friend_invites for select to authenticated using (auth.uid() = inviter_id);
+
+drop policy if exists "Inviters create their own invites" on public.friend_invites;
+create policy "Inviters create their own invites"
+  on public.friend_invites for insert to authenticated with check (auth.uid() = inviter_id and redeemed_by is null and redeemed_at is null);
+
+drop policy if exists "Inviters delete their own invites" on public.friend_invites;
+create policy "Inviters delete their own invites"
+  on public.friend_invites for delete to authenticated using (auth.uid() = inviter_id);
+
+-- Redeems an invite for the signed-in caller. Returns a short result word that
+-- matches lib/invites.js: ok, already, used, expired, self, missing, signed-out.
+-- Nothing about the inviter's contact details is returned.
+create or replace function public.redeem_friend_invite(p_token_hash text)
+returns text
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  caller uuid := auth.uid();
+  inv public.friend_invites%rowtype;
+  caller_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  caller_phone text := coalesce(auth.jwt() ->> 'phone', '');
+begin
+  if caller is null then return 'signed-out'; end if;
+
+  select * into inv from public.friend_invites where token_hash = p_token_hash for update;
+  if not found then return 'missing'; end if;
+  if inv.inviter_id = caller then return 'self'; end if;
+  if inv.redeemed_at is not null then return 'used'; end if;
+  if inv.expires_at <= now() then return 'expired'; end if;
+
+  if exists (
+    select 1 from public.friend_requests fr
+    where fr.status = 'accepted'
+      and ((fr.requester_id = inv.inviter_id and fr.recipient_id = caller)
+        or (fr.requester_id = caller and fr.recipient_id = inv.inviter_id))
+  ) then
+    update public.friend_invites set redeemed_by = caller, redeemed_at = now() where id = inv.id;
+    return 'already';
+  end if;
+
+  -- Accepted at once, so the inviter sees the friendship like any other one.
+  insert into public.friend_requests (requester_id, recipient_id, recipient_email, recipient_phone, status, responded_at)
+  values (
+    inv.inviter_id,
+    caller,
+    coalesce(nullif(caller_email, ''), 'invite-' || caller::text || '@invite.invalid'),
+    nullif(caller_phone, ''),
+    'accepted',
+    now()
+  );
+
+  update public.friend_invites set redeemed_by = caller, redeemed_at = now() where id = inv.id;
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.redeem_friend_invite(text) from public;
+grant execute on function public.redeem_friend_invite(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- "Free now"
 -- ---------------------------------------------------------------------------
 -- A status you switch on for up to a day. Only accepted friends can see it.

@@ -1,0 +1,57 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createInvite, hashInviteToken, redeemDecision, INVITE_MESSAGES } from "../lib/invites.js";
+
+const NOW = Date.parse("2026-12-21T12:00:00Z");
+
+test("a new invite has a random code, a hash and a seven day expiry", () => {
+  const a = createInvite({ now: NOW });
+  const b = createInvite({ now: NOW });
+  assert.notEqual(a.token, b.token);
+  assert.equal(a.tokenHash, hashInviteToken(a.token));
+  assert.notEqual(a.tokenHash, a.token);
+  assert.equal(a.expiresAt, "2026-12-28T12:00:00.000Z");
+});
+
+test("hashing is stable and different codes never share a hash", () => {
+  assert.equal(hashInviteToken("abc"), hashInviteToken("abc"));
+  assert.notEqual(hashInviteToken("abc"), hashInviteToken("abd"));
+});
+
+test("redeem decisions: ok, used, expired, self, signed out, missing", () => {
+  const invite = { inviterId: "u1", redeemedAt: null, expiresAt: "2026-12-28T12:00:00.000Z" };
+  assert.equal(redeemDecision({ invite, inviterId: "u1", callerId: "u2", now: NOW }), "ok");
+  assert.equal(redeemDecision({ invite: { ...invite, redeemedAt: "2026-12-22T00:00:00Z" }, inviterId: "u1", callerId: "u2", now: NOW }), "used");
+  assert.equal(redeemDecision({ invite, inviterId: "u1", callerId: "u2", now: Date.parse("2026-12-29T00:00:00Z") }), "expired");
+  assert.equal(redeemDecision({ invite, inviterId: "u1", callerId: "u1", now: NOW }), "self");
+  assert.equal(redeemDecision({ invite, inviterId: "u1", callerId: null, now: NOW }), "signed-out");
+  assert.equal(redeemDecision({ invite: null, inviterId: "u1", callerId: "u2", now: NOW }), "missing");
+  assert.equal(redeemDecision({ invite: { ...invite, inviterId: "u9" }, inviterId: "u1", callerId: "u2", now: NOW }), "missing");
+});
+
+test("every decision has a message that names no contact details", () => {
+  for (const text of Object.values(INVITE_MESSAGES)) {
+    assert.doesNotMatch(text, /@|\+\d|\d{5,}/);
+  }
+});
+
+import { createFriendInvite, redeemFriendInvite } from "../lib/invites.js";
+
+test("the database only ever gets the hash of a code", async () => {
+  const rows = [];
+  const client = { from: () => ({ insert: async (row) => (rows.push(row), { error: null }) }) };
+  const { token } = await createFriendInvite(client, "u1", { now: NOW });
+  assert.equal(rows[0].inviter_id, "u1");
+  assert.equal(rows[0].token_hash, hashInviteToken(token));
+  assert.equal(JSON.stringify(rows[0]).includes(token), false);
+});
+
+test("redeeming sends the hash and returns the friendly message", async () => {
+  let sent;
+  const client = { rpc: async (name, args) => (sent = { name, args }, { data: "used", error: null }) };
+  const out = await redeemFriendInvite(client, "abc");
+  assert.equal(sent.name, "redeem_friend_invite");
+  assert.equal(sent.args.p_token_hash, hashInviteToken("abc"));
+  assert.equal(out.result, "used");
+  assert.match(out.message, /already been used/);
+});
