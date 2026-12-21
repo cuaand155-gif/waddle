@@ -6,7 +6,7 @@
 // through to the network.
 
 // Bump the version whenever SHELL changes; activate deletes the old cache.
-const CACHE = "waddle-v10";
+const CACHE = "waddle-v11";
 
 // The app shell: the page, every module app.js imports (directly or not), styles and icons.
 const SHELL = [
@@ -35,6 +35,9 @@ const SHELL = [
   "/lib/pwa.js",
   "/lib/sharing.js",
   "/lib/sync.js",
+  "/eats.js",
+  "/lib/taste.js",
+  "/lib/sample-places.js",
   "/manifest.webmanifest",
   "/icons/favicon.svg",
   "/icons/icon-32.png",
@@ -71,8 +74,9 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     // Every planner URL is the same page (the group lives in the query string), and
-    // every /book/<handle> is book.html, so one cache entry covers each.
-    const key = /^\/book(\/|$)/.test(url.pathname) ? "/book" : "/";
+    // every /book/<handle> is book.html, so one cache entry covers each. The
+    // food page has its own entry so it never overwrites the planner.
+    const key = /^\/book(\/|$)/.test(url.pathname) ? "/book" : /^\/eats\/?$/.test(url.pathname) ? "/eats" : "/";
     event.respondWith(networkFirst(event, key));
   } else if (/\.(js|css)$/.test(url.pathname)) {
     event.respondWith(networkFirst(event, url.pathname));

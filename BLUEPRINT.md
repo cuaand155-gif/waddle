@@ -132,6 +132,18 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Install to home screen, works offline | `sw.js`, `lib/pwa.js` | e2e "home screen app" (the shell is cached and the page opens offline; the Install button; the iPhone steps); `pwa` tests | ✅ |
 | Settings: lock group, export, reset | `#settingsButton` | e2e "settings" (lock signed out and in, export, reset) | ✅ |
 
+### Where to eat (Waddle Eats prototype, Phase 1)
+
+Concept and later phases: the "Group food recommendation app: product concept" doc. Phase 1 keeps everything on the device and uses made-up sample places in real Toronto neighbourhoods; no places API is called.
+
+| Feature | Where | Proven by | Status |
+|---|---|---|---|
+| Your taste: diet must-haves, budget, distance, cuisines (like / love / not for me), vibes; saved on this device | `eats.html`, `eats.js` (`waddle-eats` in localStorage), `lib/taste.js` `normalizeProfile` | `taste` tests; driven by hand in Chromium | 👀 |
+| For you: places that pass your rules, best match first, with a reason | `recommend`, `scorePlace` | `taste` tests ("recommend never returns a place that breaks a hard rule") | 🧪 no browser test yet |
+| Eat together: hard rules filter for everyone, least-misery group score, diverse shortlist, coarse per-person labels only, unknown tastes flagged | `blend`, `groupScore`, `matchLabel` | `taste` tests (rules, privacy of scores, diversity, unknown guests) | 🧪 no browser test yet |
+| Fairness: people whose pick lost get a small lift next time for places they like; boosts decay | `updateFairness` | `taste` tests | 🧪 |
+| Real places, synced profiles, hand-off into a plan vote | Phase 2 | not built | 🙋 needs a decision on a paid places API |
+
 ## 4. The plan
 
 ### Phase A: automate what's still hand-checked (Claude can do all of it)

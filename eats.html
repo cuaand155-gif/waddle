@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4eee6" />
+    <meta name="description" content="Find a place everyone will like." />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Where should we eat? — Waddle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script>!function(d,a,p){try{p=localStorage.getItem("gatherly-palette");a=localStorage.getItem("gatherly-appearance")}catch(e){}if(p)d.dataset.palette=p;a=a=="dark"||a!="light"&&matchMedia("(prefers-color-scheme: dark)").matches;d.dataset.theme=a?"dark":"light";document.querySelector("meta[name=theme-color]").content=a?"#16120f":"#f4eee6"}(document.documentElement)</script>
+    <style>
+      .eats-body{background:var(--bg);color:var(--ink);font-family:"DM Sans",system-ui,sans-serif;margin:0}
+      .eats-shell{max-width:880px;margin:0 auto;padding:28px 20px 80px}
+      .eats-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+      .eats-top a{color:var(--muted);text-decoration:none;font-weight:600}
+      .eats-shell h1{font-family:Fraunces,serif;font-size:clamp(28px,5vw,40px);margin:8px 0 4px}
+      .eats-lead{color:var(--muted);margin:0 0 16px}
+      .eats-notice{background:var(--yellow);border-radius:14px;padding:10px 14px;font-size:14px;margin-bottom:22px}
+      .eats-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius,22px);box-shadow:var(--shadow);padding:20px;margin-bottom:18px}
+      .eats-card h2{font-family:Fraunces,serif;font-size:22px;margin:0 0 4px}
+      .eats-card > p.hint{color:var(--muted);margin:0 0 14px;font-size:14px}
+      .eats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+      .eats-field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+      .eats-field input,.eats-field select{font:inherit;font-weight:400;padding:9px 11px;border-radius:12px;border:1px solid var(--line);background:var(--paper,var(--surface));color:var(--ink)}
+      .eats-group-label{font-size:14px;font-weight:600;margin:16px 0 8px}
+      .chip-row{display:flex;flex-wrap:wrap;gap:8px}
+      .chip{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--paper,var(--surface));color:var(--ink);border-radius:999px;padding:6px 12px;cursor:pointer}
+      .chip[aria-pressed="true"],.chip[data-level="1"]{background:var(--lavender);border-color:var(--purple)}
+      .chip[data-level="2"]{background:var(--purple);border-color:var(--purple);color:var(--on-accent,#fff)}
+      .chip[data-level="-1"]{text-decoration:line-through;color:var(--muted);background:var(--busy)}
+      .chip-legend{font-size:13px;color:var(--muted);margin:6px 0 0}
+      .place-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+      .place{border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:6px;background:var(--paper,var(--surface))}
+      .place-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+      .place-name{font-weight:700;font-size:17px}
+      .place-meta{color:var(--muted);font-size:14px}
+      .place-why{font-size:14px}
+      .match-row{display:flex;flex-wrap:wrap;gap:6px}
+      .match{font-size:13px;border-radius:999px;padding:3px 10px;background:var(--busy)}
+      .match[data-label="loves it"]{background:var(--free-soft,#e3eedf);color:var(--free,#3f9a6b);font-weight:600}
+      .match[data-label="good"]{background:var(--green)}
+      .match[data-label="so-so"]{background:var(--coral)}
+      .match[data-label="unknown"]{background:transparent;border:1px dashed var(--dash,#ccc)}
+      .people{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+      .person{display:flex;align-items:center;gap:10px;justify-content:space-between;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+      .person label{display:flex;gap:10px;align-items:center;font-weight:600}
+      .person small{color:var(--muted);font-weight:400}
+      .eats-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+      .eats-empty{color:var(--muted);font-size:14px}
+      .eats-dialog{border:none;border-radius:22px;padding:22px;max-width:560px;width:calc(100% - 32px);background:var(--surface);color:var(--ink)}
+      .eats-dialog h2{font-family:Fraunces,serif;margin-top:0}
+      .eats-status{min-height:1.2em;color:var(--muted);font-size:14px;margin-top:8px}
+    </style>
+  </head>
+  <body class="eats-body">
+    <main class="eats-shell">
+      <div class="eats-top">
+        <a href="/">← Back to Waddle</a>
+        <span aria-hidden="true">🐧🍜</span>
+      </div>
+      <h1>Where should we eat?</h1>
+      <p class="eats-lead">Tell Waddle what you like once. Then pick who's coming and get places everyone will enjoy.</p>
+      <p class="eats-notice" id="sampleNotice"></p>
+
+      <section class="eats-card" aria-labelledby="tasteTitle">
+        <h2 id="tasteTitle">Your taste</h2>
+        <p class="hint">Only you see this. Friends only ever see a match label like "good" or "loves it".</p>
+        <div id="myTaste"></div>
+      </section>
+
+      <section class="eats-card" aria-labelledby="forYouTitle">
+        <h2 id="forYouTitle">For you</h2>
+        <p class="hint">Places that fit your rules, best match first.</p>
+        <ul class="place-list" id="forYouList" aria-live="polite"></ul>
+      </section>
+
+      <section class="eats-card" aria-labelledby="togetherTitle">
+        <h2 id="togetherTitle">Eat together</h2>
+        <p class="hint">Tick who's coming. Places that break anyone's diet, budget or distance are left out, without saying whose rule it was.</p>
+        <ul class="people" id="peopleList"></ul>
+        <div class="eats-actions">
+          <button class="outline-button" type="button" id="addFriendButton">Add a friend</button>
+          <button class="primary-button" type="button" id="blendButton">Find places for us</button>
+        </div>
+        <p class="eats-status" id="blendStatus" role="status"></p>
+        <ul class="place-list" id="blendList" aria-live="polite"></ul>
+      </section>
+    </main>
+
+    <dialog class="eats-dialog" id="friendDialog" aria-labelledby="friendDialogTitle">
+      <form method="dialog" id="friendForm">
+        <h2 id="friendDialogTitle">Add a friend</h2>
+        <label class="eats-field">Name <input name="friendName" id="friendName" maxlength="40" required autocomplete="off" /></label>
+        <div id="friendTaste"></div>
+        <div class="eats-actions">
+          <button class="outline-button" type="button" id="friendCancel">Cancel</button>
+          <button class="outline-button danger" type="button" id="friendRemove" hidden>Remove</button>
+          <button class="primary-button" type="submit" id="friendSave">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/eats.js"></script>
+  </body>
+</html>
