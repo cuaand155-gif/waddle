@@ -316,6 +316,16 @@ describe("group view", () => {
     assert.equal(await page.locator("[data-local-events]").count(), 0);
   });
 
+  browserTest("'do it again' plans: pick 'again every month' and the card says so", {}, async ({ page, go }) => {
+    await go("/");
+    await page.locator("[data-plan-idea]").first().click();
+    await page.selectOption("#planRepeat", "again:monthly");
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.waitForFunction(() => /again every month/.test(document.querySelector("#tentativeTiming")?.textContent || ""));
+    await page.locator("#editTentativePlan").click();
+    assert.equal(await page.locator("#planRepeat").inputValue(), "again:monthly", "editing keeps the choice");
+  });
+
   browserTest("propose a plan, vote on a time, pick it, RSVP", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("[data-plan-idea]").first().click();

@@ -109,6 +109,7 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Talk the plan over: comments under the plan; members and guests add theirs and delete only their own | `#planChat`, `plan.comments`, `applyGuestUpdate` | e2e "comments: send with Enter…", "a guest talks the plan over…"; `hangout`, `guests` tests | ✅ |
 | Repeating plans (weekly etc.) | `#planRepeat` | e2e "repeating plans roll on…"; `hangout` tests | ✅ |
 | Add to calendar (.ics file or Google link) | `lib/calendar-export.js` | e2e "add to calendar…" (the .ics file and the Google link's contents; Google itself is never opened); `calendar-export` tests | ✅ |
+| "Do it again": a plan that comes back every week, 2 weeks or month with a new date each time; once it happens it opens the next round (fresh vote around one period later, Best time suggests, a person picks) | `rollOverPlan` in `lib/hangout.js`, plan `cadence`/`round`/`lastDoneAt`, repeat menu | `plans` tests; e2e "'do it again' plans…" | ✅ |
 | "Need ideas?": activities that fit the season and group size, tap to add as an idea | `src/islands/IdeaSuggestions.tsx`, `lib/activities.js` | e2e "Need ideas?…"; `suggestions` tests | ✅ |
 | "Happening near you": local events for the group's city (Ticketmaster, only city and dates sent, signed-in only) | `lib/events.js`, `api/calendar.js` `?kind=events`, group setting `city` | `suggestions` tests (faked Ticketmaster); needs `TICKETMASTER_API_KEY` to show live | 🧪 |
 | Activity ideas with photos | Ideas section | e2e "an idea with a photo…"; `idea-photos` tests | ✅ |

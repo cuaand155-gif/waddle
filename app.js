@@ -78,7 +78,7 @@ import { DEMO_SLUG, checklistSteps, placeholderName, showChecklist } from "./lib
 import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./lib/appearance.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
-import { COMMENT_LIMITS, REPEATS, addComment, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
+import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
 import { guestUpdateFrom, isInviteCode, newGuestToken } from "./lib/guests.js";
 import { membersWithoutVote, nextNudgeAt, notificationsFor, unseenCount } from "./lib/notifications.js";
 import { pushSupport, urlBase64ToUint8Array } from "./lib/push.js";
@@ -1282,6 +1282,10 @@ function planCardModel(plan) {
   const scope = planScopeLabel(plan);
   const occurrence = nextOccurrence(plan);
   const repeats = plan.repeat && plan.repeat !== "none" ? ` · ${repeatLabel(plan.repeat).toLowerCase()}` : "";
+  // "Do it again": say which round this is and when the last one was.
+  const again = plan.cadence
+    ? ` · ${cadenceLabel(plan.cadence).replace(/ \(.*\)$/, "").toLowerCase()}${plan.lastDoneAt ? `, last time ${formatDayStamp(new Date(plan.lastDoneAt))}` : ""}`
+    : "";
   const chosen = Boolean(plan.chosen);
   const candidates = timeOptionsForPlan(plan, { all: true });
   const byId = new Map(session.state.members.map((member) => [member.id, member]));
@@ -1289,11 +1293,11 @@ function planCardModel(plan) {
     id: plan.id,
     chosen,
     title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
-    timing: occurrence
+    timing: (occurrence
       ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
-      : `${scope} with ${plan.audience}${repeats}`,
+      : `${scope} with ${plan.audience}${repeats}`) + again,
     badge: chosen ? (repeats ? "Repeating" : "Pencilled in") : "No date yet",
-    label: chosen ? "PLAN" : "TENTATIVE PLAN",
+    label: `${chosen ? "PLAN" : "TENTATIVE PLAN"}${plan.round > 1 ? ` · ROUND ${plan.round}` : ""}`,
     eyebrow: chosen ? "IT'S A PLAN" : "TENTATIVE: NO DATE YET",
     heading: chosen ? "See you there" : "It's on. When works?",
     lead: chosen ? "The time is picked. Let everyone know if you're in." : "The plan is set; the date isn't. Vote on a time, or suggest one.",
@@ -3130,7 +3134,12 @@ function openPlanDialog(plan) {
   $("planFrom").value = timeInputValue(start);
   $("planTo").value = timeInputValue(end);
   setPlanMode(ui.pendingWindow || plan?.chosen || !plan ? "set" : "tentative");
-  $("planRepeat").innerHTML = REPEATS.map((entry) => `<option value="${entry.key}"${(plan?.repeat || "none") === entry.key ? " selected" : ""}>${entry.label}</option>`).join("");
+  // One menu for both: the same time every week/month (repeat), or "again" with a new date each time (cadence).
+  const current = plan?.cadence ? `again:${plan.cadence}` : plan?.repeat || "none";
+  $("planRepeat").innerHTML = [
+    ...REPEATS.map((entry) => ({ value: entry.key, label: entry.label })),
+    ...CADENCES.filter((entry) => entry.key !== "none").map((entry) => ({ value: `again:${entry.key}`, label: entry.label })),
+  ].map((entry) => `<option value="${entry.value}"${current === entry.value ? " selected" : ""}>${entry.label}</option>`).join("");
   openDialog(dialogs.plan);
   return true;
 }
@@ -3175,7 +3184,9 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
     timing: String(form.get("timing") || "week"),
     start: String(form.get("start") || ""),
     end: String(form.get("end") || ""),
-    repeat: String(form.get("repeat") || "none"),
+    ...(String(form.get("repeat") || "").startsWith("again:")
+      ? { repeat: "none", cadence: String(form.get("repeat")).slice(6) }
+      : { repeat: String(form.get("repeat") || "none") }),
     updatedAt: new Date().toISOString(),
   };
   const previous = planIn(session.state, plan.id);
@@ -3209,7 +3220,7 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
     const kept = {};
     const existing = planIn(draft, plan.id);
     if (existing) {
-      for (const key of ["chosen", "chosenEnd", "timeZone", "timeVotes", "rsvp", "createdBy", "createdAt", "chosenBy", "nudgedAt", "comments"]) {
+      for (const key of ["chosen", "chosenEnd", "timeZone", "timeVotes", "rsvp", "createdBy", "createdAt", "chosenBy", "nudgedAt", "comments", "round", "lastDoneAt"]) {
         if (existing[key] !== undefined) kept[key] = existing[key];
       }
     } else {
