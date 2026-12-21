@@ -1317,6 +1317,54 @@ describe("plans", () => {
     assert.equal(await page.locator("#tentativeSuggestions").isVisible(), true);
   });
 
+  browserTest("vote on a place, pick it, and the plan shows one combined card to RSVP to; decide-by shows until a time is picked", {}, async ({ page, go }) => {
+    await go("/?nosw");
+    const day = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+    await page.locator("#tentativePlanButton").click();
+    await page.fill("#planActivity", "Dinner");
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.fill("#planDecideBy", day);
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.locator("#decideBy").waitFor();
+    assert.match(await page.locator("#decideBy").innerText(), /^Decide by /);
+
+    await page.locator("#addPlaceButton").click();
+    await page.fill("#placeName", "Luma");
+    await page.fill("#placeUrl", "https://luma.example/menu");
+    await page.locator("#placeAddSend").click();
+    await toastSays(page, /Added Luma/);
+    await page.locator("#addPlaceButton").click();
+    await page.fill("#placeName", "Pho Tien");
+    await page.locator("#placeAddSend").click();
+    await toastSays(page, /Added Pho Tien/);
+    // Take the vote off Pho Tien: Luma is the best place, as a suggestion only.
+    await page.locator("[data-vote-place]").nth(1).click();
+    await page.waitForFunction(() => document.querySelector("#bestPlace strong")?.textContent === "Luma");
+    let plan = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans[0]);
+    assert.deepEqual(plan.places.map((place) => [place.name, place.voters.length]), [["Luma", 1], ["Pho Tien", 0]]);
+    assert.equal(plan.chosenPlace, undefined, "nothing picked by itself");
+    assert.equal(await page.locator('#placeOptions a[href="https://luma.example/menu"]').count(), 1);
+
+    await page.locator("[data-pick-best-place]").click();
+    await toastSays(page, /Picked Luma/);
+    assert.equal(await page.locator("#combinedPick").count(), 0, "no time yet");
+    await page.locator("#editTentativePlan").click();
+    assert.equal(await page.locator("#planLocation").inputValue(), "Luma");
+    await page.locator('#tentativePlanDialog input[name="mode"][value="set"]').check();
+    await page.fill("#planDate", day);
+    await page.fill("#planFrom", "19:00");
+    await page.fill("#planTo", "21:00");
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await toastSays(page, /Plan made/);
+    await page.locator("#combinedPick").waitFor();
+    assert.match(await page.locator("#combinedPick").innerText(), /at 7:00\s?PM · Luma$/);
+    assert.equal(await page.locator("#decideBy").count(), 0, "decide-by is done once a time is picked");
+    assert.equal(await page.locator("#rsvpRow").isVisible(), true);
+    plan = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans[0]);
+    assert.equal(plan.location, "Luma");
+    assert.ok(plan.chosenPlace);
+  });
+
   browserTest("several plans at once: make a second one, switch between them, each keeps its own votes, remove one", {}, async ({ page, go }) => {
     await go("/?nosw");
     const day = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });

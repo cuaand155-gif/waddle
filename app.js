@@ -77,6 +77,7 @@ import { FREE_LENGTHS, createPresenceStore, freeUntil } from "./lib/presence.js"
 import { DEMO_SLUG, checklistSteps, placeholderName, showChecklist } from "./lib/checklist.js";
 import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./lib/appearance.js";
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
+import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
 import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
@@ -1280,6 +1281,35 @@ function renderPlan() {
 }
 
 /** Everything the React plan card (src/islands/PlanCard.tsx) shows, worked out here so it reads one finished picture. */
+/** Where: the place options to vote on, the suggested one and the picked one (lib/places.js). */
+function placesModel(plan, byId) {
+  const places = plan.places || [];
+  const best = suggestBestPlace(places);
+  const pick = combinedPick(plan);
+  const decideBy = normalizeDecideBy(plan.decideBy);
+  return {
+    items: places.map((place) => {
+      const names = place.voters.map((id) => byId.get(id)?.name).filter(Boolean);
+      return {
+        id: place.id,
+        name: place.name,
+        url: place.url || "",
+        votes: place.voters.length,
+        mine: place.voters.includes(memberId),
+        picked: place.id === plan.chosenPlace,
+        canRemove: place.addedBy === memberId,
+        voters: names.length ? `Votes: ${names.join(", ")}` : "No votes yet",
+      };
+    }),
+    best: best && best.id !== plan.chosenPlace ? { id: best.id, name: best.name, reason: best.reason } : null,
+    canAdd: Boolean(me()) && places.length < PLACE_LIMITS.perPlan,
+    canPick: !session.guest,
+    // The one card to RSVP to: the picked time and the picked place together.
+    combined: pick ? `${formatDayStamp(new Date(pick.start))} at ${formatClock(new Date(pick.start))}${pick.place ? ` · ${pick.place.name}` : ""}` : "",
+    decideBy: decideBy && !plan.chosen ? `Decide by ${formatDayStamp(new Date(`${decideBy}T12:00:00`))}` : "",
+  };
+}
+
 function planCardModel(plan) {
   const scope = planScopeLabel(plan);
   const occurrence = nextOccurrence(plan);
@@ -1321,6 +1351,7 @@ function planCardModel(plan) {
         end: option.end.getTime(),
       };
     }),
+    places: placesModel(plan, byId),
     rsvp: rsvpModel(plan, occurrence),
     calendar: calendarAddModel(plan),
     canComment: Boolean(me()),
@@ -3123,6 +3154,7 @@ function openPlanDialog(plan) {
   if (timing) timing.checked = true;
   $("planStart").value = plan?.start || "";
   $("planEnd").value = plan?.end || "";
+  $("planDecideBy").value = plan?.decideBy || "";
   $("dateRangeFields").hidden = plan?.timing !== "range";
   $("planWhen").hidden = true;
   $("planDialogEyebrow").textContent = plan ? "EDIT PLAN" : "NEW PLAN";
@@ -3189,6 +3221,7 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
     ...(String(form.get("repeat") || "").startsWith("again:")
       ? { repeat: "none", cadence: String(form.get("repeat")).slice(6) }
       : { repeat: String(form.get("repeat") || "none") }),
+    ...(normalizeDecideBy(String(form.get("decideBy") || "")) ? { decideBy: String(form.get("decideBy")) } : {}),
     updatedAt: new Date().toISOString(),
   };
   const previous = planIn(session.state, plan.id);
@@ -3222,9 +3255,12 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
     const kept = {};
     const existing = planIn(draft, plan.id);
     if (existing) {
-      for (const key of ["chosen", "chosenEnd", "timeZone", "timeVotes", "rsvp", "createdBy", "createdAt", "chosenBy", "nudgedAt", "comments", "round", "lastDoneAt"]) {
+      for (const key of ["chosen", "chosenEnd", "timeZone", "timeVotes", "rsvp", "createdBy", "createdAt", "chosenBy", "nudgedAt", "comments", "round", "lastDoneAt", "places", "chosenPlace"]) {
         if (existing[key] !== undefined) kept[key] = existing[key];
       }
+      // Typing a different place in the form replaces the picked place option.
+      const pickedPlace = (existing.places || []).find((place) => place.id === existing.chosenPlace);
+      if (pickedPlace && pickedPlace.name !== plan.location) delete kept.chosenPlace;
     } else {
       kept.createdBy = memberId;
       kept.createdAt = new Date().toISOString();
@@ -3285,6 +3321,48 @@ provide("removePlan", async () => {
   }, { note: `Plan removed: ${removing.activity}` });
   ui.planId = null;
   showToast("Plan removed.");
+});
+
+provide("addPlace", async (name, url = "") => {
+  const clean = String(name || "").replace(/\s+/g, " ").trim();
+  if (!clean) return showToast("Type a place first."), false;
+  const planId = currentPlan()?.id;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (plan) plan.places = addPlace(plan.places || [], { name: clean, url, id: placeId() }, memberId);
+  });
+  showToast(`Added ${clean}, with your vote.`);
+  return true;
+});
+provide("votePlace", async (id) => {
+  const planId = currentPlan()?.id;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (plan) plan.places = togglePlaceVote(plan.places || [], id, memberId);
+  });
+});
+provide("removePlace", async (id) => {
+  const planId = currentPlan()?.id;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan) return;
+    plan.places = removePlace(plan.places || [], id, memberId);
+    if (plan.chosenPlace === id && !plan.places.some((place) => place.id === id)) Object.assign(plan, pickPlace(plan, null));
+  });
+});
+provide("pickPlace", async (id) => {
+  if (session.guest) return;
+  const planId = currentPlan()?.id;
+  let name = "";
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan) return;
+    const next = pickPlace(plan, id);
+    Object.keys(plan).forEach((key) => delete plan[key]);
+    Object.assign(plan, next);
+    name = next.location;
+  });
+  showToast(id ? `Picked ${name}.` : "Place cleared.");
 });
 
 provide("voteTime", async (key) => {

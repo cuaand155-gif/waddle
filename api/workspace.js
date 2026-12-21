@@ -50,6 +50,7 @@ import {
 } from "../lib/guests.js";
 import { accountFromToken, bearer, config, send, userFromToken } from "./_supabase.js";
 import { mergeMemberComments } from "../lib/hangout.js";
+import { mergeMemberPlaces } from "../lib/places.js";
 import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
 import { normalizeEmail } from "../lib/membership.js";
 import { insertRow, loadRow, saveIfUnchanged, updateRow } from "./_store.js";
@@ -440,6 +441,7 @@ async function handle(request, response) {
       Object.assign(plan, planAuthorship(stored, incoming, authenticatedUser, plan));
       plan.comments = mergeMemberComments(before, plan, caller?.id || null);
       plan.rsvp = mergeMemberRsvp(before, plan, caller?.id || null);
+      plan.places = mergeMemberPlaces(before, plan, caller?.id || null);
     }
   }
   delete incoming.plan;

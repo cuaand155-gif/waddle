@@ -19,6 +19,14 @@ export interface PlanCardModel {
   optionsLabel: string;
   canPick: boolean;
   options: { key: string; label: string; votes: number; mine: boolean; voters: string; start: number; end: number }[];
+  places: {
+    items: { id: string; name: string; url: string; votes: number; mine: boolean; picked: boolean; canRemove: boolean; voters: string }[];
+    best: { id: string; name: string; reason: string } | null;
+    canAdd: boolean;
+    canPick: boolean;
+    combined: string;
+    decideBy: string;
+  };
   rsvp: { mine: "yes" | "maybe" | "no" | null; summary: string } | null;
   calendar: { googleUrl: string; google: boolean; ics: boolean; note: string } | null;
   canComment: boolean;
@@ -68,6 +76,10 @@ export const actions = {
   pickTime: (start: number, end: number) => act("pickTime", start, end),
   suggestTime: (day: string, from: string) => act("suggestTime", day, from) as Promise<boolean> | undefined,
   rsvp: (answer: "yes" | "maybe" | "no") => act("rsvp", answer),
+  addPlace: (name: string, url: string) => act("addPlace", name, url) as Promise<boolean> | undefined,
+  votePlace: (id: string) => act("votePlace", id),
+  removePlace: (id: string) => act("removePlace", id),
+  pickPlace: (id: string | null) => act("pickPlace", id),
   addedToGoogle: () => act("addedToGoogle"),
   downloadIcs: () => act("downloadIcs"),
   addComment: (text: string) => act("addComment", text) as Promise<boolean> | undefined,

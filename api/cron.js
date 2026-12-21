@@ -3,6 +3,9 @@
 //
 //   POST /api/cron?job=reminders   every 15 minutes: "Dinner starts in 45 minutes"
 //                                  for plans starting within the hour
+//                                  and "Time to pick a time" to the organizer of a
+//                                  plan whose decide-by day passed with no pick
+//                                  (once per plan and day; nothing is picked for them)
 //   POST /api/cron?job=weekly      Thursdays: "Who's free this weekend?" to people
 //                                  who opted in
 //   Authorization: Bearer <CRON_SECRET>
@@ -12,6 +15,7 @@
 
 import { normalizeWorkspaceState } from "../lib/planner.js";
 import { nextOccurrence } from "../lib/hangout.js";
+import { decisionOverdue } from "../lib/places.js";
 import { config, restHeaders, send } from "./_supabase.js";
 import { claimOnce, notifyUsers, pushConfig, sendPush, subscriptionsFor, whenText } from "./_push.js";
 import { sameSecret } from "../lib/guests.js";
@@ -32,6 +36,24 @@ export function dueReminders(rows, now = new Date()) {
       const minutes = Math.round((occurrence.start - now) / 60000);
       if (minutes <= 0 || minutes > REMINDER_MINUTES) continue;
       due.push({ slug: row.slug, state, plan, occurrence, minutes, userIds });
+    }
+  }
+  return due;
+}
+
+/**
+ * Plans whose decide-by day is over with no time picked, with the account to
+ * ask: the member who proposed the plan, else the group's manager. A push
+ * only asks them to pick; nothing is ever picked for the group.
+ */
+export function dueDecisions(rows, now = new Date()) {
+  const due = [];
+  for (const row of rows) {
+    const state = normalizeWorkspaceState(row.state);
+    for (const plan of state.plans) {
+      if (!decisionOverdue(plan, now)) continue;
+      const organizer = state.members.find((member) => member.id === plan.createdBy && member.userId)?.userId || state.ownerId || "";
+      if (organizer) due.push({ slug: row.slug, state, plan, userId: organizer });
     }
   }
   return due;
@@ -63,7 +85,19 @@ async function reminders(settings, now) {
       tag: `soon:${item.slug}`,
     });
   }
-  return { checked: rows.length, due: due.length, sent };
+  let decide = 0;
+  // Without push keys nothing is claimed, so the ask still goes out once keys are set.
+  for (const item of pushConfig() ? dueDecisions(rows, now) : []) {
+    if (!(await claimOnce(settings, `decide:${item.slug}:${item.plan.id}:${item.plan.decideBy}`))) continue;
+    decide += 1;
+    sent += await notifyUsers(settings, [item.userId], {
+      title: `Time to pick: ${item.plan.activity}`,
+      body: `You meant to decide by now. See what people voted for and pick a time. · ${item.state.name}`,
+      url: `/?w=${encodeURIComponent(item.slug)}#plan`,
+      tag: `decide:${item.slug}:${item.plan.id}`,
+    });
+  }
+  return { checked: rows.length, due: due.length, decide, sent };
 }
 
 async function weekly(settings, now) {

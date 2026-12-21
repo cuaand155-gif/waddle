@@ -231,6 +231,20 @@ test("API /api/cron: an hour-before reminder goes out once; the weekly nudge onl
   assert.equal(sentTo().length, 3, "once a week");
 });
 
+test("API /api/cron: a passed decide-by day asks the organizer to pick, once, and picks nothing", async (t) => {
+  const yesterday = new Date(Date.now() - 48 * 3600e3).toISOString().slice(0, 10);
+  const { fake, call, subscribe, sentTo } = setup(t, { state: group({ decideBy: yesterday }) });
+  await subscribe("alexi", "alexi-phone");
+  await subscribe("sam", "sam-phone");
+  const secret = { authorization: "Bearer cron-secret-for-tests" };
+  const run = await call(cronHandler, { query: { job: "reminders" }, headers: secret });
+  assert.equal(run.body.decide, 1);
+  assert.deepEqual(sentTo(), ["alexi-phone"], "only the organizer");
+  await call(cronHandler, { query: { job: "reminders" }, headers: secret });
+  assert.equal(sentTo().length, 1, "not twice");
+  assert.equal(fake.db.workspaces[0].state.plans[0].chosen, undefined, "nothing is picked");
+});
+
 test("cron helpers: which plans are due, and the week key", () => {
   const now = new Date();
   const soon = group({ chosen: new Date(now.getTime() + 20 * MIN).toISOString() });

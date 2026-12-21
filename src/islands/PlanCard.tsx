@@ -123,6 +123,7 @@ function Card({ card }: { card: PlanCardModel }) {
               <span>No shared window in that range yet. Suggest a time, or widen the search.</span>
             )}
           </div>
+          <Places card={card} />
           <Rsvp card={card} />
           <CalendarAdd card={card} />
           <Comments card={card} />
@@ -130,6 +131,104 @@ function Card({ card }: { card: PlanCardModel }) {
         <span className="tentative-badge" id="tentativeBadge">{card.badge}</span>
       </article>
     </>
+  );
+}
+
+/**
+ * Where: place options anyone (guests too) adds and votes on with the heart.
+ * A member taps a place to pick it; "Best place" is only a suggestion. Once a
+ * time and a place are both picked, one line says it all, ready to RSVP to.
+ */
+function Places({ card }: { card: PlanCardModel }) {
+  const places = card.places;
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (await actions.addPlace(name, url)) {
+      setName("");
+      setUrl("");
+      setAdding(false);
+    }
+  };
+  return (
+    <div className="plan-places" id="planPlaces">
+      {places.combined ? (
+        <p className="combined-pick" id="combinedPick">
+          <Icon name="check" /> {places.combined}
+        </p>
+      ) : null}
+      {places.decideBy ? <p className="decide-by" id="decideBy">{places.decideBy}</p> : null}
+      {places.best ? (
+        <div className="best-time" id="bestPlace">
+          <span className="best-time-icon">
+            <Icon name="pin" />
+          </span>
+          <div>
+            <small>Best place</small>
+            <strong>{places.best.name}</strong>
+            <span>{places.best.reason}</span>
+          </div>
+          {places.canPick ? (
+            <button type="button" className="primary-button small" data-pick-best-place={places.best.id} onClick={() => actions.pickPlace(places.best!.id)}>
+              Pick it
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="suggestions" id="placeOptions">
+        <span>{places.items.length ? "Where? Tap the heart on every place that works" : "Where? Add a place to vote on"}</span>
+        {places.items.map((place) => (
+          <span key={place.id} className={`time-option${place.mine ? " voted" : ""}${place.picked ? " picked" : ""}`}>
+            <button
+              type="button"
+              className="time-vote"
+              data-vote-place={place.id}
+              aria-pressed={place.mine}
+              title={place.voters}
+              aria-label={`${place.mine ? "Remove your vote for" : "Vote for"} ${place.name}`}
+              onClick={() => actions.votePlace(place.id)}
+            >
+              <Icon name={place.mine ? "heart-fill" : "heart"} /> {place.votes}
+            </button>
+            <button
+              type="button"
+              data-pick-place={place.id}
+              aria-pressed={place.picked}
+              disabled={!places.canPick}
+              title={places.canPick ? (place.picked ? "Picked. Tap to clear" : "Pick this place") : "The group picks the place; vote with the heart"}
+              onClick={() => actions.pickPlace(place.picked ? null : place.id)}
+            >
+              {place.picked ? <Icon name="check" /> : null} {place.name}
+            </button>
+            {place.url ? (
+              <a href={place.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${place.name}`}>
+                <Icon name="link" />
+              </a>
+            ) : null}
+            {place.canRemove ? (
+              <button type="button" data-remove-place={place.id} aria-label={`Remove ${place.name}`} onClick={() => actions.removePlace(place.id)}>
+                <Icon name="x" />
+              </button>
+            ) : null}
+          </span>
+        ))}
+      </div>
+      {places.canAdd ? (
+        adding ? (
+          <form className="suggest-time-form" id="placeAddForm" onSubmit={submit}>
+            <input className="text-input" id="placeName" placeholder="A restaurant, park or bar" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} required autoFocus />
+            <input className="text-input" id="placeUrl" type="url" placeholder="Link (optional, https)" maxLength={300} value={url} onChange={(event) => setUrl(event.target.value)} />
+            <button type="submit" className="primary-button small" id="placeAddSend">Add place</button>
+          </form>
+        ) : (
+          <button type="button" className="text-button" id="addPlaceButton" onClick={() => setAdding(true)}>
+            <Icon name="plus" /> Add a place
+          </button>
+        )
+      ) : null}
+    </div>
   );
 }
 
