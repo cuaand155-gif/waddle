@@ -55,3 +55,22 @@ test("redeeming sends the hash and returns the friendly message", async () => {
   assert.equal(out.result, "used");
   assert.match(out.message, /already been used/);
 });
+
+import { codeFromInput, inviteLinkFrom } from "../lib/invites.js";
+
+test("the share link carries the code in ?fi= and reads back", () => {
+  const { token } = createInvite({ now: NOW });
+  const link = inviteLinkFrom(token, "https://waddle-cuacua.vercel.app/");
+  assert.equal(link, `https://waddle-cuacua.vercel.app/?fi=${token}`);
+  assert.equal(codeFromInput(link), token);
+  assert.equal(codeFromInput(token), token);
+  assert.equal(codeFromInput(`  ${token}  `), token);
+});
+
+test("junk input is never taken as a code", () => {
+  assert.equal(codeFromInput(""), null);
+  assert.equal(codeFromInput("hello"), null);
+  assert.equal(codeFromInput("https://example.com/?fi=short"), null);
+  assert.equal(codeFromInput("https://example.com/?fi=" + "a".repeat(80)), null);
+  assert.equal(codeFromInput("not a link but has spaces in it here"), null);
+});

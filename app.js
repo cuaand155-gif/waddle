@@ -36,6 +36,7 @@ import {
   widenCoverage,
 } from "./lib/planner.js";
 import { applyMembership, findMemberForParty, linkMemberToParty, normalizeEmail, planManualClaim, resolveMembership } from "./lib/membership.js";
+import { INVITE_MESSAGES, INVITE_PARAM, codeFromInput, createFriendInvite, inviteLinkFrom, redeemFriendInvite } from "./lib/invites.js";
 import { createFriendStore, describeParty, partitionRequests, profileIdsFor, recipientFor, rejectionFor } from "./lib/friends.js";
 import { BLOCK_PRESETS, DAY_NAMES, addRule, blockedBlocksOn, blockedEvents, describeRule, removeRule, rulesForGroup } from "./lib/blocked.js";
 import { formatPhone, normalizePhone } from "./lib/phone.js";
@@ -193,6 +194,17 @@ function guestPass() {
 function saveGuestPass(pass) {
   if (pass) writeJson(STORAGE.guest(slug), pass);
   else window.localStorage.removeItem(STORAGE.guest(slug));
+}
+
+{
+  // A friend invite (?fi=) is kept for after sign-in, then removed from the address bar.
+  const inviteFromUrl = codeFromInput(new URLSearchParams(window.location.search).get(INVITE_PARAM));
+  if (inviteFromUrl) {
+    sessionStorage.setItem(PENDING_INVITE_KEY, inviteFromUrl);
+    const url = new URL(window.location.href);
+    url.searchParams.delete(INVITE_PARAM);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
 }
 
 {
@@ -3840,6 +3852,80 @@ $("friendRequestForm").addEventListener("submit", async (event) => {
   showToast("Friend request sent.");
 });
 
+// Friend invite links (lib/invites.js). The code is hashed before it leaves the
+// device; the database checks it and marks it used in one step.
+const PENDING_INVITE_KEY = "waddle-pending-invite";
+
+function inviteResultMessage(result) {
+  return INVITE_MESSAGES[result] || INVITE_MESSAGES.missing;
+}
+
+async function redeemInviteCode(code) {
+  if (!supabaseClient || !ui.user) {
+    sessionStorage.setItem(PENDING_INVITE_KEY, code);
+    showToast(INVITE_MESSAGES["signed-out"]);
+    return;
+  }
+  try {
+    const { result, message } = await redeemFriendInvite(supabaseClient, code);
+    showToast(message);
+    if (result === "ok" || result === "already") await loadFriends({ force: true });
+  } catch {
+    showToast("That invite did not go through. Try again in a moment.");
+  }
+}
+
+async function acceptPendingInvite() {
+  const code = sessionStorage.getItem(PENDING_INVITE_KEY);
+  if (!code || !ui.user || !supabaseClient) return;
+  sessionStorage.removeItem(PENDING_INVITE_KEY);
+  await redeemInviteCode(code);
+}
+
+$("makeInvite").addEventListener("click", async () => {
+  if (!supabaseClient || !ui.user) {
+    showToast(INVITE_MESSAGES["signed-out"]);
+    return;
+  }
+  const button = $("makeInvite");
+  button.disabled = true;
+  try {
+    const { token, expiresAt } = await createFriendInvite(supabaseClient, ui.user.id);
+    $("inviteLink").value = inviteLinkFrom(token, window.location.origin);
+    $("inviteOutput").hidden = false;
+    $("inviteExpiry").hidden = false;
+    $("inviteExpiry").textContent = `Good until ${new Date(expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, and it works once.`;
+  } catch {
+    showToast("Could not make an invite. Try again in a moment.");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("copyInvite").addEventListener("click", async () => {
+  const link = $("inviteLink").value;
+  if (!link) return;
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast("Invite link copied.");
+  } catch {
+    $("inviteLink").select();
+    showToast("Press Ctrl or Cmd C to copy the link.");
+  }
+});
+
+$("acceptInviteForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const field = $("acceptInviteField");
+  const code = codeFromInput(field.value);
+  if (!code) {
+    showToast("That doesn't look like an invite link.");
+    return;
+  }
+  field.value = "";
+  await redeemInviteCode(code);
+});
+
 function friendError(error) {
   const message = String(error?.message || "");
   if (/duplicate key|friend_requests_live_pair|friend_requests_live_phone_pair/i.test(message)) return "You already have a request waiting for them.";
@@ -5638,6 +5724,7 @@ async function start() {
           if (!session.needsSignIn) recordVisit();
         } else await ensureMembership();
         await loadFriends({ force: true });
+        await acceptPendingInvite();
         await loadRemoteSharing();
         loadRemoteUpkeep();
         loadGlance();
@@ -5661,6 +5748,7 @@ async function start() {
   // Behind the sign-in gate nothing about the group is known, not even its name.
   if (!session.needsSignIn) recordVisit();
   await loadFriends();
+  await acceptPendingInvite();
   await refreshHiddenKeys();
   renderMyCalendar();
   await loadRemoteSharing();
