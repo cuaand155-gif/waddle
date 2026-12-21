@@ -448,6 +448,23 @@
             </div>
             <p class="form-hint">They'll see it the next time they sign in with that email or number, even if they don't have an account yet.</p>
           </form>
+          <section class="friend-invite" id="friendInviteBox" aria-labelledby="friendInviteTitle">
+            <p class="eyebrow" id="friendInviteTitle">INVITE BY LINK</p>
+            <p class="form-hint">Make a link for one friend. It works once, lasts 7 days, and doesn't need an email or number.</p>
+            <button class="outline-button" type="button" id="makeFriendInvite">Make an invite link</button>
+            <div class="copy-row" id="friendInviteOutput" hidden>
+              <input class="text-input" id="friendInviteLink" type="text" readonly aria-label="Your invite link" />
+              <button class="outline-button" type="button" id="copyFriendInvite">Copy</button>
+            </div>
+            <p class="form-hint" id="friendInviteExpiry" hidden></p>
+            <form id="acceptInviteForm">
+              <label class="field-label" for="acceptInviteField">Got a link from a friend?</label>
+              <div class="copy-row">
+                <input class="text-input" id="acceptInviteField" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the invite link" maxlength="300" />
+                <button class="outline-button" type="submit" id="acceptInvite">Accept</button>
+              </div>
+            </form>
+          </section>
           <div class="friend-section" id="incomingSection" hidden>
             <p class="eyebrow">WAITING FOR YOU</p>
             <div class="friend-list" id="incomingList"></div>
