@@ -230,7 +230,7 @@ test("normalizeWorkspaceState rejects junk and keeps a usable shape", () => {
   assert.equal(state.name, "My Crew");
   assert.equal(state.privacy, "busy", "unknown privacy falls back to busy/free only");
   assert.equal(state.junk, undefined);
-  assert.deepEqual(state.settings, { weekStartsOn: 1, dayStart: 8, dayEnd: 22, minWindowHours: 8, locked: false });
+  assert.deepEqual(state.settings, { weekStartsOn: 1, dayStart: 8, dayEnd: 22, minWindowHours: 8, locked: false, city: "" });
   assert.equal(state.members.length, 2, "duplicate ids are dropped");
   assert.deepEqual(state.members[0].busy, [], "invalid and reversed intervals are dropped");
   assert.deepEqual(state.members[1].weekly, [], "invalid weekday and reversed times are dropped");

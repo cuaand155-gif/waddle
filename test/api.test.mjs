@@ -74,7 +74,7 @@ test("feed links are normalized and unsafe ones rejected", () => {
 test("the calendar endpoint validates method, url and range before fetching", async () => {
   const wrongMethod = await call(calendarHandler, { method: "GET" });
   assert.equal(wrongMethod.status, 405);
-  assert.equal(wrongMethod.headers.Allow, "POST, OPTIONS");
+  assert.equal(wrongMethod.headers.Allow, "GET, POST, OPTIONS");
 
   const badJson = await call(calendarHandler, { method: "POST", body: "{oops" });
   assert.equal(badJson.status, 400);

@@ -12,6 +12,8 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { parseIcs } from "../lib/ics.js";
+import { cleanCity, eventsSearchUrl, normalizeEvents } from "../lib/events.js";
+import { bearer, config as supabaseConfig, userFromToken } from "./_supabase.js";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
@@ -143,13 +145,70 @@ const MESSAGES = {
   "too-large": "That calendar feed is too big to import.",
 };
 
+/* Local events: GET /api/calendar?kind=events&city=Toronto&from=..&to=..
+ *   -> { configured, events: [{ id, title, start, allDay, venue, city, category, url, image }], source }
+ *
+ * From Ticketmaster's Discovery API when TICKETMASTER_API_KEY is set
+ * (otherwise { configured: false }). Signed-in people only, so the daily
+ * quota isn't open to anyone; answers are kept for half an hour per city and
+ * dates. Only the city and dates are sent on. */
+
+const EVENTS_CACHE_MS = 30 * 60 * 1000;
+const EVENTS_DEFAULT_DAYS = 14;
+const eventsCache = new Map();
+
+export function clearEventsCache() {
+  eventsCache.clear();
+}
+
+async function handleEvents(request, response) {
+  const apiKey = process.env.TICKETMASTER_API_KEY || "";
+  if (!apiKey) return send(response, 200, { configured: false, events: [] });
+  const query = request.query || Object.fromEntries(new URL(request.url, "http://localhost").searchParams);
+  // No city yet: just says events are on, so the app can ask where the group meets.
+  if (!String(query.city || "").trim()) return send(response, 200, { configured: true, events: [] });
+  const supabase = supabaseConfig();
+  if (supabase && !(await userFromToken(supabase.url, supabase.key, bearer(request)))) {
+    return send(response, 401, { error: "Sign in to see events near you." });
+  }
+  const city = cleanCity(query.city);
+  if (!city) return send(response, 400, { error: "Give a city name." });
+  const from = query.from ? new Date(query.from) : new Date();
+  const to = query.to ? new Date(query.to) : new Date(from.getTime() + EVENTS_DEFAULT_DAYS * 86400000);
+  const url = eventsSearchUrl({ apiKey, city, from, to });
+  if (!url) return send(response, 400, { error: "Give a valid date range." });
+
+  const key = `${city.toLowerCase()}|${from.toISOString().slice(0, 10)}|${to.toISOString().slice(0, 10)}`;
+  const cached = eventsCache.get(key);
+  if (cached && Date.now() - cached.at < EVENTS_CACHE_MS) return send(response, 200, { configured: true, events: cached.events, source: "Ticketmaster" });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const upstream = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
+    if (upstream.status === 429) return send(response, 503, { error: "Too many event lookups today. Try again tomorrow." });
+    if (!upstream.ok) return send(response, 502, { error: "Couldn't load events right now." });
+    const events = normalizeEvents(await upstream.json());
+    if (eventsCache.size > 200) eventsCache.clear();
+    eventsCache.set(key, { at: Date.now(), events });
+    return send(response, 200, { configured: true, events, source: "Ticketmaster" });
+  } catch {
+    return send(response, 502, { error: "Couldn't load events right now." });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handle(request, response) {
+  if (request.method === "GET" && (request.query?.kind ?? new URL(request.url || "/", "http://localhost").searchParams.get("kind")) === "events") {
+    return handleEvents(request, response);
+  }
   if (request.method === "OPTIONS") {
     response.setHeader("Allow", "POST, OPTIONS");
     return send(response, 204, {});
   }
   if (request.method !== "POST") {
-    response.setHeader("Allow", "POST, OPTIONS");
+    response.setHeader("Allow", "GET, POST, OPTIONS");
     return send(response, 405, { error: "Method not allowed" });
   }
 

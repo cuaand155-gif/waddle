@@ -13,7 +13,7 @@ over what of your calendar they see, and a public booking link.
 
 Waddle is moving its screens to React and [shadcn/ui](https://ui.shadcn.com) one at a time. The older screens are plain JavaScript (`app.js`) served as they are. The React screens live in `src/` and `npm run build` (Vite, TypeScript, Tailwind) bundles them into `build/react/`; `index.html` mounts each one into its own element, and both halves share the group through `lib/store.js`. Logic in `lib/` stays plain JavaScript, shared by the browser, the React screens and the server. Run `npm install` once.
 
-So far in React: the plan list (`src/islands/PlanTabs.tsx`) and the plan card (`src/islands/PlanCard.tsx`). The plan card keeps Waddle's own CSS classes for now; app.js works out what it shows (`planCardModel`) and does every save. Add shadcn components with `npx shadcn@latest add <name>` (settings in `components.json`); they land in `src/components/ui/` and take Waddle's colours from `src/islands.css`, so they follow the accent palettes and dark mode.
+So far in React: the plan list (`src/islands/PlanTabs.tsx`), the plan card (`src/islands/PlanCard.tsx`) and the idea suggestions (`src/islands/IdeaSuggestions.tsx`, built with shadcn `Button` and Tailwind). The plan card keeps Waddle's own CSS classes for now; app.js works out what it shows (`planCardModel`) and does every save. Add shadcn components with `npx shadcn@latest add <name>` (settings in `components.json`); they land in `src/components/ui/` and take Waddle's colours from `src/islands.css`, so they follow the accent palettes and dark mode.
 
 ## Run it locally
 

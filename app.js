@@ -1263,6 +1263,11 @@ function publishSnapshot(current = currentPlan()) {
     currentPlanId: current?.id || null,
     guest: Boolean(session.guest),
     card: current ? planCardModel(current) : null,
+    // For "Need ideas?" and "Happening near you" (src/islands/IdeaSuggestions.tsx).
+    ideaTitles: session.state.ideas.map((idea) => idea.title),
+    groupSize: session.state.members.filter((member) => !member.pending).length,
+    city: session.state.settings.city || "",
+    signedIn: Boolean(ui.user),
   });
 }
 
@@ -3878,6 +3883,51 @@ $("ideaPhotoFile").addEventListener("change", async (event) => {
 });
 
 $("removeIdeaPhoto").addEventListener("click", () => previewIdeaPhoto(""));
+
+/* Ideas from "Need ideas?" and "Happening near you" (src/islands/IdeaSuggestions.tsx) */
+
+/** Adds a suggested activity or event as an idea with your vote on it. Returns whether it was added. */
+provide("addIdea", async ({ title, description = "", location = "", tag = "" }) => {
+  if (session.guest || !String(title || "").trim()) return false;
+  const fields = { title: String(title).trim().slice(0, 80), description: String(description).slice(0, 280), location: String(location).slice(0, 80), tag: String(tag).toUpperCase().slice(0, 24) };
+  if (session.state.ideas.some((idea) => idea.title.toLowerCase() === fields.title.toLowerCase())) {
+    showToast("That's already one of your ideas.");
+    return false;
+  }
+  const apply = (draft) => {
+    draft.ideas.push({ ...fields, id: createId("idea"), votes: [memberId], createdAt: new Date().toISOString() });
+  };
+  if (!nextStateFrom(session.state, apply)) {
+    showToast(TOO_LARGE_MESSAGE);
+    return false;
+  }
+  await mutate(apply, { note: `New idea: ${fields.title}` });
+  showToast("Idea added — your vote is on it.");
+  return true;
+});
+
+/** Where the group usually meets: shared with the group, used only to look up events. */
+provide("setCity", async (city) => {
+  if (session.guest) return;
+  await mutate((draft) => {
+    draft.settings.city = String(city || "").trim().slice(0, 60);
+  }, { note: city ? `Events near ${city}` : "City cleared" });
+});
+
+/** Events near the group's city for the next two weeks: { configured, events } or { error }. */
+provide("loadEvents", async (city) => {
+  const token = await accessToken();
+  try {
+    const from = new Date();
+    const to = new Date(from.getTime() + 14 * 86400000);
+    const query = new URLSearchParams({ kind: "events", city, from: from.toISOString(), to: to.toISOString() });
+    const response = await fetch(`/api/calendar?${query}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const payload = await response.json().catch(() => ({}));
+    return response.ok ? payload : { error: payload.error || "Couldn't load events right now." };
+  } catch {
+    return { error: "Couldn't load events right now." };
+  }
+});
 
 $("ideaForm").addEventListener("submit", async (event) => {
   event.preventDefault();

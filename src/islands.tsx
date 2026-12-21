@@ -5,10 +5,12 @@ import { createRoot } from "react-dom/client";
 import "./islands.css";
 import { PlanTabs } from "@/islands/PlanTabs";
 import { PlanCard } from "@/islands/PlanCard";
+import { IdeaSuggestions } from "@/islands/IdeaSuggestions";
 
 const islands: Record<string, () => ReactNode> = {
   planTabsRoot: () => <PlanTabs />,
   planCardRoot: () => <PlanCard />,
+  ideaSuggestionsRoot: () => <IdeaSuggestions />,
 };
 
 for (const [id, render] of Object.entries(islands)) {

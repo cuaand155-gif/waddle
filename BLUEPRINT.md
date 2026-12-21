@@ -15,7 +15,7 @@ Live: https://hangout-planner-omega.vercel.app and https://hangout-planner-cuacu
 | Layer | What | Where |
 |---|---|---|
 | App | Vanilla JS, moving to React one screen at a time: one page plus the public booking page | `index.html`, `app.js`, `styles.css`, `book.html`, `book.js`, `booking-owner.js`, `lib/*.js` |
-| React screens | React 19, TypeScript, Tailwind 4 and shadcn/ui, built by Vite (`npm run build`) into `build/react/islands.js`; each mounts into an element of `index.html` and shares state with `app.js` through `lib/store.js`. Done: the plan list and the plan card (times, best time, RSVP, add to calendar, comments). | `src/`, `vite.config.mjs`, `components.json`, `lib/store.js` |
+| React screens | React 19, TypeScript, Tailwind 4 and shadcn/ui, built by Vite (`npm run build`) into `build/react/islands.js`; each mounts into an element of `index.html` and shares state with `app.js` through `lib/store.js`. Done: the plan list, the plan card (times, best time, RSVP, add to calendar, comments) and "Need ideas?" / "Happening near you". | `src/`, `vite.config.mjs`, `components.json`, `lib/store.js` |
 | Offline / install | Service worker and manifest (installable on a phone home screen) | `sw.js`, `manifest.webmanifest`, `lib/pwa.js` |
 | Server | Vercel functions | `api/workspace.js` (groups), `api/push.js`, `api/notify.js`, `api/cron.js` (notifications), `api/page.js`, `api/og.js` (link previews), `api/groups.js`, `api/calendar.js` (ICS links), `api/google.js` (Google sync), `api/book.js` (booking links), `api/_email.js` (booking emails) |
 | Database | Supabase Postgres with row-level security | Tables: `workspaces`, `profiles`, `friend_requests`, `calendar_shares`, `sharing_settings`, `presence`, `booking_pages`, `bookings`, `google_tokens`, `push_subscriptions`, `notification_log`. Schema in `supabase/schema.sql`; policy checks in `supabase/rls-*.sql` |
@@ -30,6 +30,7 @@ Live: https://hangout-planner-omega.vercel.app and https://hangout-planner-cuacu
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | ✅ set 2026-09-25 | Google Calendar keeps syncing past an hour; booking links check Google while Waddle is closed |
 | `RESEND_API_KEY`, `BOOKING_EMAIL_FROM` | ⬜ not set (needs a domain you own) | Booking confirmation and cancellation emails |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | ✅ set 2026-09-27 | Phone/desktop push notifications |
+| `TICKETMASTER_API_KEY` | ⬜ not set (free key) | "Happening near you": local events as idea suggestions |
 | `CRON_SECRET` (also in Supabase Vault as `waddle_cron_secret`) | ✅ set 2026-09-27 | Supabase `pg_cron` calls `/api/cron` every 15 minutes (plan reminders) and Thursdays 21:00 UTC ("Who's free this weekend?") |
 
 ## 3. Feature inventory
@@ -108,6 +109,8 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Talk the plan over: comments under the plan; members and guests add theirs and delete only their own | `#planChat`, `plan.comments`, `applyGuestUpdate` | e2e "comments: send with Enter…", "a guest talks the plan over…"; `hangout`, `guests` tests | ✅ |
 | Repeating plans (weekly etc.) | `#planRepeat` | e2e "repeating plans roll on…"; `hangout` tests | ✅ |
 | Add to calendar (.ics file or Google link) | `lib/calendar-export.js` | e2e "add to calendar…" (the .ics file and the Google link's contents; Google itself is never opened); `calendar-export` tests | ✅ |
+| "Need ideas?": activities that fit the season and group size, tap to add as an idea | `src/islands/IdeaSuggestions.tsx`, `lib/activities.js` | e2e "Need ideas?…"; `suggestions` tests | ✅ |
+| "Happening near you": local events for the group's city (Ticketmaster, only city and dates sent, signed-in only) | `lib/events.js`, `api/calendar.js` `?kind=events`, group setting `city` | `suggestions` tests (faked Ticketmaster); needs `TICKETMASTER_API_KEY` to show live | 🧪 |
 | Activity ideas with photos | Ideas section | e2e "an idea with a photo…"; `idea-photos` tests | ✅ |
 | Notification bell: "X proposed a plan", "you haven't voted", "time chosen", "starts soon" (guests too) | `lib/notifications.js`, `#activityButton` | e2e "the bell…"; `notify` tests | ✅ |
 | Push notifications: opt in with a tap, a new plan reaches your devices | `lib/push.js`, `api/push.js`, `api/notify.js`, `push_subscriptions` | e2e "turn on notifications…" (push service stubbed); `notify` tests; `supabase/rls-server-test.sql` (10/10 on the live project, 2026-09-27) | ✅ (a real phone receiving one: 🙋) |

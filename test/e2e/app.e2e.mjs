@@ -303,6 +303,19 @@ describe("group view", () => {
     assert.match(await page.locator("#peopleGrid").innerText(), /\S/);
   });
 
+  browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
+    await go("/");
+    const chip = page.locator("[data-suggest-idea]").first();
+    await chip.waitFor();
+    const title = await chip.getAttribute("data-suggest-idea");
+    await chip.click();
+    await page.locator("#ideaGrid .idea-card", { hasText: title }).waitFor();
+    // The suggestion is gone from the row once the group has it.
+    await page.waitForFunction((name) => ![...document.querySelectorAll("[data-suggest-idea]")].some((el) => el.dataset.suggestIdea === name), title);
+    // With no events key on the server, there's no events list to show.
+    assert.equal(await page.locator("[data-local-events]").count(), 0);
+  });
+
   browserTest("propose a plan, vote on a time, pick it, RSVP", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("[data-plan-idea]").first().click();
