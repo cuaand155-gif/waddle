@@ -277,10 +277,12 @@ async function handle(request, response) {
     return send(response, 405, { error: "Method not allowed" });
   }
 
-  // No database configured: echo the caller's own state back so the app keeps
-  // working on this device, and say plainly that nothing was stored.
-  if (!settings) {
-    if (request.method === "POST") return send(response, 503, { error: "Invite links need the database to be set up." });
+  // No database configured, or the shared demo group: echo the caller's own
+  // state back so the app keeps working on this device, and say plainly that
+  // nothing was stored. The demo is never read from or written to the
+  // database, so nobody's real data can end up in it for others to see.
+  if (!settings || slug === DEMO_SLUG) {
+    if (request.method === "POST") return send(response, slug === DEMO_SLUG ? 400 : 503, { error: slug === DEMO_SLUG ? "The demo group has no invite link." : "Invite links need the database to be set up." });
     let state = seedFor(slug);
     if (request.method === "PUT") {
       try {
@@ -298,7 +300,7 @@ async function handle(request, response) {
       state: demoState,
       rev: null,
       persisted: false,
-      reason: "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to share this workspace.",
+      reason: settings ? "This is the demo group: nothing here is saved. Make your own group to share it." : "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to share this workspace.",
     });
   }
 
