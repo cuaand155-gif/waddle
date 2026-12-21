@@ -248,29 +248,32 @@ test("the first signed-in visit to a new group still creates it", async (t) => {
   assert.equal(result.body.state.name, "Book club 7fq2x");
 });
 
-test("the demo group stays open without an account", async (t) => {
+test("the demo group stays open without an account and never touches the database", async (t) => {
   process.env.SUPABASE_URL = "https://example.supabase.co";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   t.after(() => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   });
-
-  const stored = { slug: DEMO_SLUG, state: { name: "Weekend crew", members: [] }, updated_at: "2026-09-21T10:00:00.000Z" };
-  t.mock.method(globalThis, "fetch", withAuth(async (url, options = {}) => {
-    if (options.method === "PATCH") {
-      return new Response(JSON.stringify([{ slug: DEMO_SLUG, state: JSON.parse(options.body).state, updated_at: "2026-09-21T13:00:00.000Z" }]), { status: 200 });
-    }
-    return new Response(JSON.stringify([stored]), { status: 200 });
-  }));
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(String(url));
+    // A real group saved under the demo slug must never come back.
+    return new Response(JSON.stringify([{ slug: DEMO_SLUG, state: { name: "Real group", members: [{ id: "m1", name: "Alexi", email: "someone@example.com" }] }, updated_at: "2026-09-21T10:00:00.000Z" }]), { status: 200 });
+  });
 
   const read = await call(workspaceHandler, { method: "GET", query: { slug: DEMO_SLUG } });
   assert.equal(read.status, 200);
-  assert.equal(read.body.persisted, true);
+  assert.equal(read.body.persisted, false);
+  assert.equal(read.body.state.name, "Weekend crew", "always the sample crew");
+  assert.doesNotMatch(JSON.stringify(read.body), /someone@example\.com|Real group/);
 
-  const write = await call(workspaceHandler, { method: "PUT", query: { slug: DEMO_SLUG }, body: { rev: stored.updated_at, state: { ...stored.state, name: "Try it" } } });
+  const write = await call(workspaceHandler, { method: "PUT", query: { slug: DEMO_SLUG }, body: { state: { name: "Try it", members: [] } } });
   assert.equal(write.status, 200);
-  assert.equal(write.body.state.name, "Try it");
+  assert.equal(write.body.state.name, "Try it", "echoed back for this device");
+  assert.equal(write.body.persisted, false);
+  assert.equal((await call(workspaceHandler, { method: "POST", query: { slug: DEMO_SLUG }, body: { action: "guest-join" } })).status, 400);
+  assert.deepEqual(calls, [], "no database call at all");
 });
 
 test("a locked workspace rejects writes from anyone but a signed-in member", async (t) => {

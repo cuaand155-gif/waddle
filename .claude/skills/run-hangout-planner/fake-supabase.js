@@ -45,6 +45,7 @@
     friend_requests: [{ id: "fr1", requester_id: ME, recipient_id: SAM, recipient_email: "sam@example.com", status: "accepted", created_at: new Date(now - 864e5).toISOString() }],
     profiles: [{ id: SAM, display_name: "Sam Rivera", photo_url: "" }, { id: ME, display_name: "Alexi", photo_url: "" }, { id: JORDAN, display_name: "Jordan Lee", photo_url: "" }, { id: DANA, display_name: "Dana Park", photo_url: "" }],
     sharing_settings: [],
+    friend_upkeep: [],
     presence: [{ user_id: SAM, until: new Date(now + 2 * 3600e3).toISOString(), note: "up for coffee" }],
     // What Sam shares with Alexi: an event on right now.
     calendar_shares: [{
@@ -104,7 +105,7 @@
         return Promise.resolve({ data: written, error: null });
       }
       if (op === "upsert") {
-        const key = table === "presence" || table === "sharing_settings" ? "user_id" : "id";
+        const key = table === "presence" || table === "sharing_settings" || table === "friend_upkeep" ? "user_id" : "id";
         db[table] = rows().filter((row) => row[key] !== payload[key]).concat([payload]);
         persist();
         return Promise.resolve({ data: null, error: null });

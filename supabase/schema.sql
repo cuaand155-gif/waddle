@@ -423,6 +423,37 @@ create policy "Users delete their own sharing settings"
   on public.sharing_settings for delete to authenticated using (auth.uid() = user_id);
 
 -- ---------------------------------------------------------------------------
+-- Friendship upkeep (lib/upkeep.js)
+-- ---------------------------------------------------------------------------
+-- Your private notes about friends, their birthdays, how often you'd like to
+-- catch up and your follow-ups, in one row only you can read or write. Never
+-- shown to the friend, a group or anyone else.
+
+create table if not exists public.friend_upkeep (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  upkeep jsonb not null check (jsonb_typeof(upkeep) = 'object' and pg_column_size(upkeep) < 200000),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.friend_upkeep enable row level security;
+
+drop policy if exists "Users read their own upkeep" on public.friend_upkeep;
+create policy "Users read their own upkeep"
+  on public.friend_upkeep for select to authenticated using (auth.uid() = user_id);
+
+drop policy if exists "Users create their own upkeep" on public.friend_upkeep;
+create policy "Users create their own upkeep"
+  on public.friend_upkeep for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "Users update their own upkeep" on public.friend_upkeep;
+create policy "Users update their own upkeep"
+  on public.friend_upkeep for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "Users delete their own upkeep" on public.friend_upkeep;
+create policy "Users delete their own upkeep"
+  on public.friend_upkeep for delete to authenticated using (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------------------
 -- "Free now"
 -- ---------------------------------------------------------------------------
 -- A status you switch on for up to a day. Only accepted friends can see it.
