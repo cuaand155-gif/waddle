@@ -439,7 +439,10 @@ async function handle(request, response) {
   incoming.plans = incomingPlans(stored, incoming, payload?.state ?? payload);
   // Checked even when the save holds no plans: an empty list must not wipe someone else's plans.
   if (authenticatedUser === undefined) authenticatedUser = await userFromToken(url, key, bearer(request));
-  if (planEditDenied(stored, incoming.plans, authenticatedUser)) {
+  // A save that leaves out the plans list altogether doesn't change plans; only a list that is sent is checked.
+  const rawPlans = payload?.state ?? payload;
+  const sentPlans = Array.isArray(rawPlans?.plans) || (rawPlans && "plan" in rawPlans) ? incoming.plans : stored.plans || [];
+  if (planEditDenied(stored, sentPlans, authenticatedUser)) {
     return send(response, 403, { error: "Only the person who made this plan, or a group manager, can change or remove it." });
   }
   if (incoming.plans.length) {

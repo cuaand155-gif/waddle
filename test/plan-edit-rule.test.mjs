@@ -81,3 +81,11 @@ test("a member's save with no plans, or a plan with a shared field left out, is 
   const own = copy(stored.plans).filter((plan) => plan.id === "plan_sam");
   assert.equal(planEditDenied(stored, own, SAM), true, "dropping Alexi's plan from a list that keeps Sam's is refused");
 });
+
+test("a member's answer on someone else's plan is never refused", () => {
+  const answered = copy(stored.plans);
+  answered[1].rsvp = { at: "2026-12-30T18:00:00.000Z", answers: { m_sam: "maybe" } };
+  assert.equal(planEditDenied(stored, answered, SAM), false, "a member's RSVP only changes member-level fields");
+  const emptyish = { ...stored, plans: [{ ...stored.plans[1], location: "", quorum: 0 }] };
+  assert.equal(planEditDenied(emptyish, [{ ...emptyish.plans[0], location: "", quorum: 0 }], SAM), false, "empty and zero values count as unchanged");
+});
