@@ -44,6 +44,7 @@ const SHELL = [
   "/lib/styles.js",
   "/lib/store.js",
   "/lib/sync.js",
+  "/lib/together.js",
   "/lib/upkeep.js",
   "/lib/invites.js",
   "/manifest.webmanifest",

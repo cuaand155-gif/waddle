@@ -50,6 +50,7 @@ import {
 } from "../lib/guests.js";
 import { accountFromToken, bearer, config, send, userFromToken } from "./_supabase.js";
 import { mergeMemberComments } from "../lib/hangout.js";
+import { mergeMemberMemories } from "../lib/together.js";
 import { mergeMemberPlaces } from "../lib/places.js";
 import { mergeMemberBill } from "../lib/split.js";
 import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
@@ -451,6 +452,15 @@ async function handle(request, response) {
     }
   }
   delete incoming.plan;
+
+  // Together: a member's save changes only their own passport memories; everyone
+  // else's stay as stored (see lib/together.js). An older page without a memories
+  // list leaves them all alone.
+  if (Array.isArray(incoming.memories) || stored.memories) {
+    if (authenticatedUser === undefined) authenticatedUser = await userFromToken(url, key, bearer(request));
+    const caller = authenticatedUser ? stored.members.find((member) => member.userId === authenticatedUser) || incoming.members.find((member) => member.userId === authenticatedUser) : null;
+    incoming.memories = mergeMemberMemories(stored.memories, incoming.memories, caller?.id || null);
+  }
 
   // The invite link and the guests' token hashes are the server's: a member's
   // save can never change or drop them (normalizing prunes removed guests).

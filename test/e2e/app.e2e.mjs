@@ -2669,4 +2669,49 @@ describe("plans: the best time, and talking it over", () => {
     await page.locator("#activityButton").click();
     assert.match((await texts(page, "#activityList .activity-row strong")).join("\n"), /commented on the plan/);
   });
+
+  // Together: a finished plan earns a stamp; members write and delete memories on it.
+  const seedFinishedPlan = (page) =>
+    page.evaluate(() => {
+      const key = "gatherly-workspace:weekend-crew";
+      const workspace = JSON.parse(localStorage.getItem(key));
+      const chosen = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+      chosen.setUTCHours(15, 0, 0, 0);
+      workspace.plans = [{ id: "plan_picnic", activity: "Picnic in the park", timing: "week", location: "Riverside Park", audience: "Everyone", chosen: chosen.toISOString(), chosenEnd: new Date(chosen.getTime() + 2 * 3600 * 1000).toISOString(), createdAt: new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString(), updatedAt: new Date().toISOString() }];
+      localStorage.setItem(key, JSON.stringify(workspace));
+    });
+
+  browserTest("together: a finished plan earns a stamp, and members write and delete memories on it", {}, async ({ page, go }) => {
+    await go("/?nosw");
+    await seedFinishedPlan(page);
+    await go("/?nosw");
+    await page.locator("[data-stamp='plan_picnic']").waitFor();
+    assert.match(await page.locator("[data-stamp='plan_picnic'] h3").innerText(), /Picnic in the park/);
+    assert.equal(await page.locator("[data-stamp] [data-memory]").count(), 0);
+
+    await page.locator("[data-stamp='plan_picnic'] input[aria-label^='Add a memory']").fill("Sunny, and the blanket held up");
+    await page.locator("[data-stamp='plan_picnic'] button[type=submit]").click();
+    await page.locator("[data-stamp='plan_picnic'] [data-memory]").waitFor();
+    assert.match(await page.locator("[data-stamp='plan_picnic'] [data-memory]").innerText(), /Sunny, and the blanket held up/);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).memories);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].planId, "plan_picnic");
+    assert.equal(saved[0].authorId, await page.evaluate(() => localStorage.getItem("gatherly-member-id")));
+
+    await page.locator("[data-stamp='plan_picnic'] [aria-label='Delete your memory']").click();
+    await page.waitForFunction(() => document.querySelectorAll("[data-stamp='plan_picnic'] [data-memory]").length === 0);
+    assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).memories || [])).length, 0);
+  });
+
+  browserTest("together: the passport on a phone and in dark mode, with screenshots", { phone: true, theme: "dark" }, async ({ page, go }) => {
+    await go("/?nosw");
+    await seedFinishedPlan(page);
+    await go("/?nosw");
+    await page.locator("[data-stamp='plan_picnic']").waitFor();
+    await page.locator("[data-stamp='plan_picnic']").scrollIntoViewIfNeeded();
+    await page.locator("[data-together]").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/together-phone-dark.png` });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const wide = await page.evaluate(() => [...document.querySelectorAll("#together *")].filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1).slice(0, 4).map((el) => `${el.tagName}.${el.className}#${el.id} right=${Math.round(el.getBoundingClientRect().right)}`));
+    assert.ok(overflow <= 1, `nothing scrolls sideways on a phone (overflow ${overflow}px: ${wide.join(" | ")})`);
+  });
 });
