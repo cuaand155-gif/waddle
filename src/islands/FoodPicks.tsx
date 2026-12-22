@@ -38,21 +38,21 @@ export function FoodPicks() {
   }
 
   return (
-    <section className="food-picks" aria-label="Food from Tablemate" style={{ display: "grid", gap: 12, padding: 12 }}>
-      <h3 style={{ margin: 0 }}>Food from Tablemate</h3>
-      <button type="button" disabled={busy} onClick={() => void load()}>Load food ideas</button>
+    <section className="food-picks card-panel" aria-label="Food from Tablemate">
+      <h3>Food from Tablemate</h3>
+      <button type="button" className="outline-button" disabled={busy} onClick={() => void load()}>Load food ideas</button>
 
       {loaded?.linked && (
         <div aria-label="Your places">
-          <p style={{ margin: "4px 0" }}>Your loved and want-to-go places</p>
+          <p className="panel-label">Your loved and want-to-go places</p>
           {loaded.linked.length === 0 ? (
             <p>Nothing yet. Turn on "Share my places with Waddle" in Tablemate to see them here.</p>
           ) : (
-            <ul style={{ display: "grid", gap: 6, padding: 0, listStyle: "none" }}>
+            <ul className="pick-list">
               {loaded.linked.map((pick) => (
-                <li key={pick.externalId || pick.name} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <li key={pick.externalId || pick.name} className="pick-row">
                   <span>{pick.name}{pick.address ? <small> · {pick.address}</small> : null}</span>
-                  <button type="button" onClick={() => void actions.addTablematePicks([pick])}>Add to plan</button>
+                  <button type="button" className="outline-button" onClick={() => void actions.addTablematePicks([pick])}>Add to plan</button>
                 </li>
               ))}
             </ul>
@@ -60,21 +60,21 @@ export function FoodPicks() {
         </div>
       )}
 
-      <div aria-label="Group picks" style={{ display: "grid", gap: 6 }}>
-        <p style={{ margin: "4px 0" }}>Group picks{food.blendId ? "" : " (link a Tablemate group first)"}</p>
-        <form style={{ display: "flex", gap: 6, flexWrap: "wrap" }} onSubmit={(e) => { e.preventDefault(); void useGroup(); }}>
-          <input aria-label="Tablemate group id" placeholder="Tablemate group id" value={blendInput} onChange={(e) => setBlendInput(e.target.value)} />
-          <button type="submit" disabled={!blendInput.trim()}>Use this group</button>
+      <div aria-label="Group picks" className="pick-group">
+        <p className="panel-label">Group picks{food.blendId ? "" : " (link a Tablemate group first)"}</p>
+        <form className="pick-form" onSubmit={(e) => { e.preventDefault(); void useGroup(); }}>
+          <input className="text-input" aria-label="Tablemate group id" placeholder="Tablemate group id" value={blendInput} onChange={(e) => setBlendInput(e.target.value)} />
+          <button type="submit" className="outline-button" disabled={!blendInput.trim()}>Use this group</button>
         </form>
         {loaded?.group && (
           loaded.group.length === 0 ? (
             <p>Nothing yet. Two people in the group need to say they're coming.</p>
           ) : (
-            <ul style={{ display: "grid", gap: 6, padding: 0, listStyle: "none" }}>
+            <ul className="pick-list">
               {loaded.group.map((pick) => (
-                <li key={pick.externalId || pick.name} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <li key={pick.externalId || pick.name} className="pick-row">
                   <span>{pick.name}{pick.address ? <small> · {pick.address}</small> : null}</span>
-                  <button type="button" onClick={() => void actions.pickTablemateGroupPlace(pick)}>Pick this</button>
+                  <button type="button" className="outline-button" onClick={() => void actions.pickTablemateGroupPlace(pick)}>Pick this</button>
                 </li>
               ))}
             </ul>

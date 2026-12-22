@@ -42,21 +42,21 @@ function BillPanel({ model }: { model: Model }) {
   }
 
   return (
-    <section className="bill-split" aria-label="Bill" style={{ display: "grid", gap: 12, padding: 12 }}>
-      <h3 style={{ margin: 0 }}>Bill</h3>
+    <section className="bill-split card-panel" aria-label="Bill">
+      <h3>Bill</h3>
       {summary && saved && (
         <>
           <p>Total <strong>{money(summary.total)}</strong>{summary.total !== (saved.items.reduce((s, i) => s + i.cents, 0)) ? " (with tip and tax)" : ""}, paid by {name(saved.paidBy)}.</p>
-          <ul aria-label="Shares" style={{ display: "grid", gap: 8, padding: 0, listStyle: "none" }}>
+          <ul aria-label="Shares" className="pick-list">
             {people.map((p) => {
               const share = summary!.shares[p.id] ?? 0;
               if (!share && !saved.items.some((i) => i.sharedBy.includes(p.id))) return null;
               const paid = saved.paidUp.includes(p.id);
               return (
-                <li key={p.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, border: "1px solid currentColor", borderRadius: 8, padding: 10 }}>
+                <li key={p.id} className="pick-row">
                   <span>{p.id === me ? "You" : p.name} owe{p.id === me ? "" : "s"} {money(share)}</span>
                   {p.id === me ? (
-                    <button type="button" onClick={() => actions.markMyShare(!paidMe)}>{paidMe ? "Mark not paid" : "I've paid my share"}</button>
+                    <button type="button" className="outline-button" onClick={() => actions.markMyShare(!paidMe)}>{paidMe ? "Mark not paid" : "I've paid my share"}</button>
                   ) : (
                     <span>{paid ? "Paid up" : "Not yet"}</span>
                   )}
@@ -64,7 +64,7 @@ function BillPanel({ model }: { model: Model }) {
               );
             })}
           </ul>
-          <ul aria-label="Who pays whom" style={{ margin: 0 }}>
+          <ul aria-label="Who pays whom" className="bill-transfers">
             {summary.transfers.length === 0 ? <li>Everyone is square.</li> : summary.transfers.map((t) => <li key={`${t.from}-${t.to}`}>{name(t.from)} pays {name(t.to)} {money(t.cents)}</li>)}
           </ul>
         </>
@@ -74,17 +74,17 @@ function BillPanel({ model }: { model: Model }) {
           event.preventDefault();
           void save(saved?.paidUp ?? []);
         }}
-        style={{ display: "grid", gap: 8 }}
+        className="bill-form"
       >
-        <label>Total <input inputMode="decimal" placeholder="45.00" value={total} onChange={(e) => setTotal(e.target.value)} /></label>
-        <label>Tip <input inputMode="decimal" placeholder="0.00" value={tip} onChange={(e) => setTip(e.target.value)} /></label>
-        <label>Tax <input inputMode="decimal" placeholder="0.00" value={tax} onChange={(e) => setTax(e.target.value)} /></label>
-        <label>Who paid
-          <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+        <label className="bill-field">Total <input className="text-input" inputMode="decimal" placeholder="45.00" value={total} onChange={(e) => setTotal(e.target.value)} /></label>
+        <label className="bill-field">Tip <input className="text-input" inputMode="decimal" placeholder="0.00" value={tip} onChange={(e) => setTip(e.target.value)} /></label>
+        <label className="bill-field">Tax <input className="text-input" inputMode="decimal" placeholder="0.00" value={tax} onChange={(e) => setTax(e.target.value)} /></label>
+        <label className="bill-field">Who paid
+          <select className="text-input" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
             {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-        <fieldset style={{ display: "grid", gap: 4 }}>
+        <fieldset className="bill-split-with">
           <legend>Split with</legend>
           {people.map((p) => (
             <label key={p.id}>
@@ -92,16 +92,16 @@ function BillPanel({ model }: { model: Model }) {
             </label>
           ))}
         </fieldset>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="submit">{saved ? "Save the bill" : "Make the bill"}</button>
-          {saved && <button type="button" onClick={() => actions.clearBill()}>Clear the bill</button>}
+        <div className="bill-actions">
+          <button type="submit" className="primary-button small">{saved ? "Save the bill" : "Make the bill"}</button>
+          {saved && <button type="button" className="outline-button" onClick={() => actions.clearBill()}>Clear the bill</button>}
         </div>
       </form>
       {saved && (
-        <div aria-label="Paid up">
-          <p style={{ margin: "4px 0" }}>Paid up (the person who paid can tick anyone here; everyone else ticks their own share above):</p>
+        <div aria-label="Paid up" className="bill-paid">
+          <p className="panel-label">Paid up (the person who paid can tick anyone here; everyone else ticks their own share above):</p>
           {people.map((p) => (
-            <label key={p.id} style={{ display: "block" }}>
+            <label key={p.id}>
               <input
                 type="checkbox"
                 checked={saved.paidUp.includes(p.id)}
