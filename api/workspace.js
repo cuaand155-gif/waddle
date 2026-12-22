@@ -439,6 +439,9 @@ async function handle(request, response) {
   incoming.plans = incomingPlans(stored, incoming, payload?.state ?? payload);
   if (incoming.plans.length) {
     if (authenticatedUser === undefined) authenticatedUser = await userFromToken(url, key, bearer(request));
+    if (planEditDenied(stored, incoming.plans, authenticatedUser)) {
+      return send(response, 403, { error: "Only the person who made this plan, or a group manager, can change or remove it." });
+    }
     const caller = authenticatedUser ? stored.members.find((member) => member.userId === authenticatedUser) || incoming.members.find((member) => member.userId === authenticatedUser) : null;
     for (const plan of incoming.plans) {
       const before = storedPlan(stored, plan.id);
@@ -507,6 +510,29 @@ export function incomingPlans(stored, incoming, raw = incoming) {
   if (at >= 0) plans[at] = one;
   else plans.push(one);
   return plans;
+}
+
+/** The fields of a plan that everyone shares. Only its maker or a group manager may change them or remove the plan. */
+export const PLAN_SHARED_FIELDS = ["activity", "location", "audience", "timing", "chosen", "chosenEnd", "decideBy", "quorum", "cadence", "repeat"];
+
+/**
+ * True when a save would change a plan's shared fields, or drop the plan, for someone who
+ * is neither its maker nor a group manager. Member-level fields (votes, RSVPs, comments,
+ * places, bill) are left out on purpose, so any member can still answer.
+ */
+export function planEditDenied(stored, plans, userId) {
+  if (!userId || canManage(stored, userId)) return false;
+  const caller = stored.members.find((member) => member.userId === userId);
+  if (!caller) return true;
+  const kept = new Map((plans || []).map((plan) => [plan.id, plan]));
+  return (stored.plans || []).some((before) => {
+    if (before.createdBy === caller.id) return false;
+    const after = kept.get(before.id);
+    if (!after) return true;
+    // Any member may pick a time that isn't picked yet (chosenBy records who); moving a picked time is the maker's or a manager's.
+    const keys = before.chosen ? PLAN_SHARED_FIELDS : PLAN_SHARED_FIELDS.filter((key) => key !== "chosen" && key !== "chosenEnd");
+    return keys.some((key) => after[key] !== undefined && JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null));
+  });
 }
 
 /** createdBy/createdAt/chosenBy/nudgedAt for a plan being saved by `userId`. */

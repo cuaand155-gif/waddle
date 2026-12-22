@@ -264,21 +264,22 @@ test("a member's save can't claim someone else's plan; who proposed and who pick
     method: "PUT",
     headers: as("sam"),
     query: { slug: "book-club-ab2cd" },
-    body: { rev: read.body.rev, state: { ...state, plans: [{ id: "plan_x", activity: "Bowling", timing: "week", createdBy: "m_alexi", nudgedAt: new Date().toISOString() }] } },
+    body: { rev: read.body.rev, state: { ...state, plans: [...(state.plans || []), { id: "plan_x", activity: "Bowling", timing: "week", createdBy: "m_alexi", nudgedAt: new Date().toISOString() }] } },
   });
   assert.equal(put.status, 200);
-  const saved = fake.db.workspaces[0].state.plans[0];
+  const saved = fake.db.workspaces[0].state.plans.find((plan) => plan.id === "plan_x");
   assert.equal(saved.createdBy, "m_sam", "Sam made it, whatever the browser said");
   assert.equal(saved.nudgedAt, undefined, "a new plan starts un-nudged");
   const picked = await call(workspaceHandler, {
     method: "PUT",
     headers: as("jordan"),
     query: { slug: "book-club-ab2cd" },
-    body: { rev: put.body.rev, state: { ...put.body.state, plans: [{ ...put.body.state.plans[0], chosen: new Date(Date.now() + 86400e3).toISOString(), chosenBy: "m_alexi", createdBy: "m_jordan" }] } },
+    body: { rev: put.body.rev, state: { ...put.body.state, plans: [{ ...put.body.state.plans.find((plan) => plan.id === "plan_x"), chosen: new Date(Date.now() + 86400e3).toISOString(), chosenBy: "m_alexi", createdBy: "m_jordan" }, ...put.body.state.plans.filter((plan) => plan.id !== "plan_x")] } },
   });
   assert.equal(picked.status, 200);
-  assert.equal(fake.db.workspaces[0].state.plans[0].chosenBy, "m_jordan");
-  assert.equal(fake.db.workspaces[0].state.plans[0].createdBy, "m_sam", "the proposer stays");
+  const pickedPlan = fake.db.workspaces[0].state.plans.find((plan) => plan.id === "plan_x");
+  assert.equal(pickedPlan.chosenBy, "m_jordan");
+  assert.equal(pickedPlan.createdBy, "m_sam", "the proposer stays");
   const counts = Object.fromEntries(fake.db.analytics_daily.map((row) => [row.metric, row.count]));
   assert.deepEqual(counts, { plans_created: 1, plans_confirmed: 1 });
 });

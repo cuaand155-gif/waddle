@@ -122,6 +122,14 @@ async function answerFromLink(settings, request, body, response) {
     });
     return { state: next, reply: () => ({ ok: true, answer, activity: plan.activity }) };
   });
+  // A tap that didn't save (the member left, or the time moved) gives the link back, so it can still be used.
+  if (!outcome || outcome.status >= 400) {
+    await fetch(`${settings.url}/rest/v1/push_rsvp_tokens?${new URLSearchParams({ token_hash: `eq.${hash}` })}`, {
+      method: "PATCH",
+      headers: restHeaders(settings.key),
+      body: JSON.stringify({ used_at: null }),
+    }).catch(() => null);
+  }
   return send(response, outcome.status, outcome.body);
 }
 
