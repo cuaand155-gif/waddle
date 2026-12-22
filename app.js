@@ -843,6 +843,11 @@ function renderChrome() {
   $("privacyStatus").textContent = kind === "organization" ? "Free / busy only, always" : session.state.privacy === "details" ? "Event details shared" : "Busy / free only";
   $("groupKindLabel").textContent = kind === "organization" ? "Organization" : kind === "pair" ? "1-on-1" : "Group";
   $("inviteButton").lastChild.textContent = kind === "organization" ? " Invite people" : " Invite a friend";
+  // Guests never get the invite link or its code, and a 1-on-1 space is locked to its two people.
+  $("inviteButton").hidden = guest || kind === "pair";
+  $("shareButton").hidden = guest;
+  $("syncCalendarButton").hidden = guest;
+  $("mineDetailsToggle").closest("label").hidden = guest;
   const detailsRadio = document.querySelector('input[name="privacy"][value="details"]');
   if (detailsRadio) {
     detailsRadio.disabled = kind === "organization";
@@ -1234,7 +1239,7 @@ function renderPeople() {
           : "Needs update";
     const statusClass = status === "✓ All set" ? "person-status" : "person-status muted";
     return `<article class="person-card${isYou ? " is-you" : ""}${member.pending ? " pending" : ""}">
-      ${isYou ? "" : `<button class="card-remove member-only" data-remove-member="${escapeAttribute(member.id)}" aria-label="Remove ${escapeAttribute(member.name)}">${svgIcon("x")}</button>`}
+      ${isYou || !canRemoveMembers() ? "" : `<button class="card-remove member-only" data-remove-member="${escapeAttribute(member.id)}" aria-label="Remove ${escapeAttribute(member.name)}">${svgIcon("x")}</button>`}
       <div class="person-top"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="presence${sharedThisWeek ? "" : " away"}"></span></div>
       <strong>${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? ' <span class="person-badge">YOU</span>' : !isYou && member.guest ? ' <span class="person-badge guest">GUEST</span>' : ""}</strong>
       <small>Updated ${escapeHtml(formatRelative(member.updatedAt))}</small>
@@ -1357,6 +1362,8 @@ function planCardModel(plan) {
   return {
     id: plan.id,
     chosen,
+    // Only the person who made a plan, or the organizer, can edit or remove it.
+    canManage: !session.guest && (session.slug === DEMO_SLUG || !session.state.ownerId || session.state.ownerId === ui.user?.id || plan.createdBy === memberId),
     title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
     timing: (occurrence
       ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
@@ -2508,6 +2515,13 @@ function inviteCode() {
  * `invite: false` gives the plain address, which needs an account or a pass
  * (used in calendar exports, which can end up in front of other people).
  */
+/** Only the owner (or a demo group) can remove other people. Guests never can. */
+function canRemoveMembers() {
+  if (session.slug === DEMO_SLUG) return true;
+  if (session.guest) return false;
+  return !session.state.ownerId || session.state.ownerId === ui.user?.id;
+}
+
 function groupLink({ kind = "g", invite = true, plan = "" } = {}) {
   const origin = window.location.origin;
   if (session.slug === DEMO_SLUG) return `${origin}/`;
@@ -3563,7 +3577,7 @@ function renderSavedPeople() {
   $("savedPeople").innerHTML = session.state.members
     .map(
       (member) => `<div class="saved-person${member.guest ? " is-guest" : ""}"><span class="saved-person-icon">•</span><span>${escapeHtml(member.name)}</span><small>${member.id === memberId ? (member.guest ? "You (guest)" : "You") : member.guest ? "Guest" : member.pending ? "Invited" : "Sharing"}</small>${
-        member.id === memberId ? "" : `<button type="button" class="member-only" data-remove-member="${escapeAttribute(member.id)}" aria-label="Remove ${escapeAttribute(member.name)}">${svgIcon("x")}</button>`
+        member.id === memberId || !canRemoveMembers() ? "" : `<button type="button" class="member-only" data-remove-member="${escapeAttribute(member.id)}" aria-label="Remove ${escapeAttribute(member.name)}">${svgIcon("x")}</button>`
       }</div>`
     )
     .join("");

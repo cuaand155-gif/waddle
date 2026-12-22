@@ -1797,6 +1797,9 @@ describe("account deletion", () => {
 
 describe("LifeBoard link", () => {
   browserTest("creates, rotates and revokes a read-only account link", { signedIn: true, db: true }, async ({ page, go }) => {
+    // The account-deletion test before this one removes the signed-in user from the fake server; reset it first.
+    const reset = await fetch(`${state.dbBase}/__fake-db`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tables: {} }) });
+    assert.ok(reset.ok);
     await go("/");
     await page.locator("#accountButton").click();
     await page.locator("#openAccountFromProfile").click();
@@ -1812,6 +1815,8 @@ describe("LifeBoard link", () => {
     assert.equal(stored.length, 1);
     assert.doesNotMatch(JSON.stringify(stored), /wdl_/);
     await page.locator("#revokeLifeBoardToken").click();
+    // Revoking is a request to the server; wait for the page to hide the link before checking.
+    await page.locator("#lifeBoardTokenOutput").waitFor({ state: "hidden", timeout: 10000 });
     assert.equal(await page.locator("#lifeBoardTokenOutput").isHidden(), true);
     assert.deepEqual((await (await fetch(state.dbBase + "/__fake-db")).json()).integration_tokens || [], []);
   });
