@@ -1362,6 +1362,8 @@ function planCardModel(plan) {
   return {
     id: plan.id,
     chosen,
+    // Only the person who made a plan, or the organizer, can edit or remove it.
+    canManage: !session.guest && (session.slug === DEMO_SLUG || !session.state.ownerId || session.state.ownerId === ui.user?.id || plan.createdBy === memberId),
     title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
     timing: (occurrence
       ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`

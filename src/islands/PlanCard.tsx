@@ -65,12 +65,16 @@ function Card({ card }: { card: PlanCardModel }) {
           <button className="text-button" id="sharePlan" onClick={() => actions.sharePlan()}>
             <Icon name="share" /> Share plan
           </button>
-          <button className="text-button member-only" id="editTentativePlan" onClick={() => actions.editPlan()}>
-            Edit plan <Icon name="arrow" />
-          </button>
-          <button className="text-button subtle member-only" id="removeTentativePlan" onClick={() => actions.removePlan()}>
-            Remove
-          </button>
+          {card.canManage ? (
+            <>
+              <button className="text-button member-only" id="editTentativePlan" onClick={() => actions.editPlan()}>
+                Edit plan <Icon name="arrow" />
+              </button>
+              <button className="text-button subtle member-only" id="removeTentativePlan" onClick={() => actions.removePlan()}>
+                Remove
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
       <article className="tentative-card">
