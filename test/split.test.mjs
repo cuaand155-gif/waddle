@@ -107,3 +107,29 @@ test("random bills always add up and always settle to zero", () => {
     assert.ok(Object.values(after).every((v) => v === 0), `transfers clear every balance (run ${run})`);
   }
 });
+
+import { mergeMemberBill, billScreenModel } from "../lib/split.js";
+
+test("a member's save keeps everyone else's paid-up flags and changes only their own", () => {
+  const stored = { paidBy: "a", items: [{ id: "1", name: "x", cents: 100, sharedBy: ["a", "b"] }], paidUp: ["a", "b"] };
+  const incoming = { paidBy: "a", items: [{ id: "1", name: "x", cents: 100, sharedBy: ["a", "b"] }], paidUp: ["c"] };
+  const merged = mergeMemberBill(stored, incoming, "b");
+  assert.deepEqual(merged.paidUp, ["a"], "a's stored flag stays; c's flag from the save is ignored; b's own flag follows the save (not sent, so unmarked)");
+  const marked = mergeMemberBill(stored, { ...incoming, paidUp: ["b", "c"] }, "b");
+  assert.deepEqual([...marked.paidUp].sort(), ["a", "b"], "b marks their own flag; a stays; c ignored");
+  const unmarked = mergeMemberBill(stored, { ...incoming, paidUp: [] }, "b");
+  assert.deepEqual(unmarked.paidUp, ["a"], "b unmarks their own flag, a stays");
+  assert.equal(mergeMemberBill(stored, null, "b"), null, "no bill in, no bill out");
+  const payerTicks = mergeMemberBill(stored, { ...incoming, paidUp: ["b", "c"] }, "a");
+  assert.deepEqual([...payerTicks.paidUp].sort(), ["b", "c"], "the payer can set anyone's flag");
+});
+
+test("the bill screen model lists the group, hides guests, and knows whether I've paid", () => {
+  const members = [{ id: "a", name: "Ann" }, { id: "b", name: "Ben" }, { id: "g", name: "Guest", pending: true }];
+  const plan = { bill: { paidBy: "a", items: [{ id: "1", name: "x", cents: 1000, sharedBy: ["a", "b"] }], paidUp: ["b"] } };
+  const model = billScreenModel(plan, members, "b");
+  assert.deepEqual(model.people.map((p) => p.id), ["a", "b"]);
+  assert.equal(model.me, "b");
+  assert.equal(model.paidMe, true);
+  assert.equal(billScreenModel({}, members, "a").bill, null);
+});
