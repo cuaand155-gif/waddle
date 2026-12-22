@@ -52,6 +52,8 @@ export interface WaddleSnapshot {
   currentPlanId: string | null;
   guest: boolean;
   card: PlanCardModel | null;
+  bill: { people: { id: string; name: string }[]; bill: unknown; me: string | null; paidMe: boolean } | null;
+  food: { blendId: string; chosenPlace: string } | null;
   ideaTitles: string[];
   groupSize: number;
   city: string;
@@ -100,6 +102,14 @@ export const actions = {
   pickTime: (start: number, end: number) => act("pickTime", start, end),
   suggestTime: (day: string, from: string) => act("suggestTime", day, from) as Promise<boolean> | undefined,
   rsvp: (answer: "yes" | "maybe" | "no") => act("rsvp", answer),
+  saveBill: (fields: { totalCents: number; tipCents: number; taxCents: number; paidBy: string; splitWith: string[]; paidUp: string[] }) =>
+    act("saveBill", fields) as Promise<boolean> | undefined,
+  clearBill: () => act("clearBill"),
+  markMyShare: (paid: boolean) => act("markMyShare", paid),
+  loadTablemate: (blendId: string | null) => act("loadTablemate", blendId),
+  addTablematePicks: (picks: unknown[]) => act("addTablematePicks", picks),
+  setFoodBlend: (blendId: string) => act("setFoodBlend", blendId) as Promise<boolean> | undefined,
+  pickTablemateGroupPlace: (pick: unknown) => act("pickTablemateGroupPlace", pick),
   addPlace: (name: string, url: string) => act("addPlace", name, url) as Promise<boolean> | undefined,
   votePlace: (id: string) => act("votePlace", id),
   removePlace: (id: string) => act("removePlace", id),

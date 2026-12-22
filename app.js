@@ -79,6 +79,8 @@ import { DEMO_SLUG, checklistSteps, placeholderName, showChecklist } from "./lib
 import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./lib/appearance.js";
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
+import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
+import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
@@ -1288,6 +1290,9 @@ function publishSnapshot(current = currentPlan()) {
     currentPlanId: current?.id || null,
     guest: Boolean(session.guest),
     card: current ? planCardModel(current) : null,
+    // The bill and the Tablemate food (src/islands/BillSplit.tsx, src/islands/FoodPicks.tsx).
+    bill: current ? billScreenModel(current, session.state.members, memberId) : null,
+    food: current ? { blendId: foodBlendId(current.foodBlendId) || "", chosenPlace: current.chosenPlace || "" } : null,
     // For "Need ideas?" and "Happening near you" (src/islands/IdeaSuggestions.tsx).
     ideaTitles: session.state.ideas.map((idea) => idea.title),
     groupSize: session.state.members.filter((member) => !member.pending).length,
@@ -3384,6 +3389,105 @@ provide("addPlace", async (name, url = "") => {
   showToast(`Added ${clean}, with your vote.`);
   return true;
 });
+// Bill: the payer or anyone in the group can save the amounts; each person marks only their own share paid.
+provide("saveBill", async (fields) => {
+  if (session.guest) return false;
+  const planId = currentPlan()?.id;
+  const ids = new Set(session.state.members.filter((member) => !member.pending).map((member) => member.id));
+  const base = equalBill({ totalCents: fields.totalCents, paidBy: fields.paidBy, members: fields.splitWith, name: "Bill" });
+  const bill = base && normalizeBill({ ...base, tipCents: fields.tipCents || 0, taxCents: fields.taxCents || 0, paidUp: fields.paidUp || [] }, ids);
+  if (!bill) return showToast("Pick who paid, and who is splitting it."), false;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (plan) plan.bill = bill;
+  }, { note: "Bill saved" });
+  showToast("Bill saved.");
+  return true;
+});
+provide("clearBill", async () => {
+  if (session.guest) return;
+  const planId = currentPlan()?.id;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (plan) delete plan.bill;
+  }, { note: "Bill cleared" });
+  showToast("Bill cleared.");
+});
+provide("markMyShare", async (paid) => {
+  if (session.guest || !memberId) return;
+  const planId = currentPlan()?.id;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan?.bill) return;
+    const others = plan.bill.paidUp.filter((id) => id !== memberId);
+    plan.bill.paidUp = paid ? [...others, memberId] : others;
+  });
+  showToast(paid ? "Marked as paid." : "Marked as not paid yet.");
+});
+
+// Tablemate food (lib/food.js). Needs the signed-in person's own token; the Tablemate link must be on for their own places.
+async function tablemateToken() {
+  const { data } = (await supabaseClient?.auth.getSession()) || {};
+  return data?.session?.access_token || "";
+}
+provide("loadTablemate", async (blendId) => {
+  const token = await tablemateToken();
+  if (!token || !AUTH_CONFIG.configured) return { error: "Sign in to use Tablemate." };
+  const out = { linked: null, group: null, error: "" };
+  try {
+    const own = linkedPlacesCall({ supabaseUrl: AUTH_CONFIG.supabaseUrl, anonKey: AUTH_CONFIG.supabaseAnonKey, accessToken: token });
+    const res = await fetch(own.url, own.init);
+    out.linked = res.ok ? foodPicksFromRows(await res.json()) : [];
+    if (blendId) {
+      const group = groupShortlistCall({ functionsUrl: `${AUTH_CONFIG.supabaseUrl}/functions/v1`, anonKey: AUTH_CONFIG.supabaseAnonKey, accessToken: token, blendId });
+      const shown = await fetch(group.url, group.init);
+      out.group = shown.ok ? foodPicksFromShortlist(await shown.json()) : [];
+    }
+  } catch {
+    out.error = "Couldn't reach Tablemate just now. Try again.";
+  }
+  return out;
+});
+provide("addTablematePicks", async (picks) => {
+  const planId = currentPlan()?.id;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (plan) plan.places = addFoodPicks(plan.places || [], picks, memberId);
+  });
+  showToast(`Added ${picks.length} from Tablemate.`);
+});
+provide("setFoodBlend", async (blendId) => {
+  const planId = currentPlan()?.id;
+  const id = foodBlendId(blendId);
+  if (String(blendId || "").trim() && !id) return showToast("That isn't a Tablemate group id."), false;
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (plan) Object.assign(plan, setFoodBlend(plan, id));
+  });
+  return true;
+});
+// A group pick: the plan takes the place, and Tablemate is told too (only the blend's owner gets through).
+provide("pickTablemateGroupPlace", async (pick) => {
+  const token = await tablemateToken();
+  const planId = currentPlan()?.id;
+  const blendId = foodBlendId(currentPlan()?.foodBlendId);
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan) return;
+    plan.places = addFoodPicks(plan.places || [], [pick], memberId);
+    const place = plan.places.find((entry) => entry.externalId === pick.externalId) || plan.places.find((entry) => entry.name === pick.name);
+    if (place) {
+      plan.chosenPlace = place.id;
+      plan.location = place.name;
+    }
+  });
+  if (token && blendId && pick.externalId) {
+    const call = groupPickCall({ functionsUrl: `${AUTH_CONFIG.supabaseUrl}/functions/v1`, anonKey: AUTH_CONFIG.supabaseAnonKey, accessToken: token, blendId, tablematePlaceId: pick.externalId });
+    fetch(call.url, call.init).catch(() => {});
+  }
+  showToast(`Picked ${pick.name}.`);
+});
+
 provide("votePlace", async (id) => {
   const planId = currentPlan()?.id;
   await mutate((draft) => {

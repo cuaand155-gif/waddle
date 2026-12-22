@@ -7,12 +7,16 @@ import { PlanTabs } from "@/islands/PlanTabs";
 import { PlanCard } from "@/islands/PlanCard";
 import { IdeaSuggestions } from "@/islands/IdeaSuggestions";
 import { Together } from "@/islands/Together";
+import { BillSplit } from "@/islands/BillSplit";
+import { FoodPicks } from "@/islands/FoodPicks";
 
 const islands: Record<string, () => ReactNode> = {
   planTabsRoot: () => <PlanTabs />,
   planCardRoot: () => <PlanCard />,
   ideaSuggestionsRoot: () => <IdeaSuggestions />,
   togetherRoot: () => <Together />,
+  billRoot: () => <BillSplit />,
+  foodRoot: () => <FoodPicks />,
 };
 
 for (const [id, render] of Object.entries(islands)) {

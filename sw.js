@@ -34,6 +34,8 @@ const SHELL = [
   "/lib/palettes.js",
   "/lib/phone.js",
   "/lib/places.js",
+  "/lib/food.js",
+  "/lib/split.js",
   "/lib/planner.js",
   "/lib/presence.js",
   "/lib/push.js",
