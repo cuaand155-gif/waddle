@@ -767,3 +767,9 @@ section.free-now::-webkit-scrollbar{display:none}
 
 /* Selected day: small label must stay light on the dark selected pill. */
 .day-pill.active small{color:var(--surface)}
+
+/* Friends panel: action buttons get their own line under the name on a phone, and never run past the card. */
+.friend-row > .friend-actions{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 calc(100% - 40px);min-width:0;max-width:calc(100% - 40px);margin-left:40px}
+.friend-row > .friend-actions > button{max-width:100%;white-space:normal;text-align:center}
+.friend-row small{overflow-wrap:anywhere}
+#friendsPanel input,#friendsPanel select,#friendsPanel textarea{font:inherit}
