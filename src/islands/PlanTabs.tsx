@@ -40,12 +40,12 @@ export function PlanTabs() {
             )}
           >
             <strong className="max-w-full truncate text-xs">{plan.activity}</strong>
-            <small className={cn("text-[10px] font-normal", on ? "text-primary/80" : "text-muted-foreground")}>{when.text}</small>
+            <small className={cn("text-[12px] font-normal", on ? "text-primary/80" : "text-muted-foreground")}>{when.text}</small>
           </Button>
         );
       })}
       {waddle?.guest ? null : (
-        <Button variant="dashed" size="tile" className="flex-none text-[11px]" data-new-plan onClick={() => actions.newPlan()}>
+        <Button variant="dashed" size="tile" className="flex-none text-[12px]" data-new-plan onClick={() => actions.newPlan()}>
           <Plus aria-hidden="true" /> New plan
         </Button>
       )}
