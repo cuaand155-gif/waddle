@@ -1,7 +1,7 @@
 -- Friend invite links: run against a copy of the project schema (see PR notes).
 -- Each "x: y" line is one check; expected: ok, used, expired, missing, 0, used, self, signed-out, one accepted row.
 \set QUIET on
-truncate public.friend_invites, public.friend_requests cascade;
+truncate public.friend_link_invites, public.friend_requests cascade;
 delete from auth.users;
 insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-000000000001','ina@example.com'),
@@ -11,9 +11,9 @@ insert into auth.users (id, email) values
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001","email":"ina@example.com"}',false);
-insert into public.friend_invites (inviter_id, token_hash, expires_at)
+insert into public.friend_link_invites (inviter_id, token_hash, expires_at)
   values ('00000000-0000-0000-0000-000000000001', repeat('a',64), now() + interval '7 days');
-insert into public.friend_invites (inviter_id, token_hash, expires_at)
+insert into public.friend_link_invites (inviter_id, token_hash, expires_at)
   values ('00000000-0000-0000-0000-000000000001', repeat('b',64), now() - interval '1 day');
 -- Ina cannot insert a row that is already redeemed
 select 'create-prefilled-blocked: ' || (select count(*) from (select 1) x);
@@ -26,7 +26,7 @@ select 'bo first: ' || public.redeem_friend_invite(repeat('a',64));
 select 'bo again: ' || public.redeem_friend_invite(repeat('a',64));
 select 'bo expired: ' || public.redeem_friend_invite(repeat('b',64));
 select 'bo missing: ' || public.redeem_friend_invite(repeat('z',64));
-select 'bo sees invites (should be 0): ' || count(*) from public.friend_invites;
+select 'bo sees invites (should be 0): ' || count(*) from public.friend_link_invites;
 reset role;
 -- Cy uses Ina's code after Bo: used
 set role authenticated;
@@ -38,7 +38,7 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001","email":"ina@example.com"}',false);
-insert into public.friend_invites (inviter_id, token_hash, expires_at)
+insert into public.friend_link_invites (inviter_id, token_hash, expires_at)
   values ('00000000-0000-0000-0000-000000000001', repeat('c',64), now() + interval '7 days');
 select 'self: ' || public.redeem_friend_invite(repeat('c',64));
 reset role;
@@ -51,4 +51,4 @@ reset role;
 -- friendship row exists for Ina and Bo, accepted, requester Ina
 select 'friend row: ' || requester_id || ' -> ' || recipient_id || ' ' || status || ' ' || recipient_email from public.friend_requests;
 -- invite redeemed_by set once
-select 'redeemed_by: ' || coalesce(redeemed_by::text,'none') from public.friend_invites where token_hash = repeat('a',64);
+select 'redeemed_by: ' || coalesce(redeemed_by::text,'none') from public.friend_link_invites where token_hash = repeat('a',64);
