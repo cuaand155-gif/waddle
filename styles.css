@@ -718,3 +718,35 @@ section.free-now::-webkit-scrollbar{display:none}
 /* Friendship upkeep (lib/upkeep.js): private notes and reminders. Plain for now; looks are Alexi's. */
 .upkeep-today{margin-bottom:34px}.upkeep-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.upkeep-item{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.upkeep-item strong{display:block;font-size:13px}.upkeep-item small{display:block;color:var(--muted);font-size:11px;margin-top:3px}.upkeep-actions{margin-left:auto;display:flex;gap:8px}
 .upkeep-form{margin-top:18px;border-top:1px solid var(--line);padding-top:16px;display:grid;gap:6px}.upkeep-birthday{display:grid;grid-template-columns:1.4fr 1fr 1.2fr;gap:8px}.upkeep-followups{list-style:none;margin:0;padding:0;display:grid;gap:6px}.upkeep-followups li{display:flex;align-items:center;gap:8px;font-size:12px}.upkeep-followups li.done label{text-decoration:line-through;color:var(--muted)}.upkeep-followups button{margin-left:auto}.upkeep-followup-add{display:grid;grid-template-columns:1fr auto auto;gap:8px}
+/* ---------- Walk-through visual fixes (phone layout) ---------- */
+/* Plan card header: a clear gap above the actions, and each action keeps its own spacing and wraps. */
+.heading-actions{gap:8px 18px}
+.heading-actions .text-button{margin-left:0}
+@media(max-width:620px){.heading-actions{margin-top:14px;gap:10px 18px}}
+/* Food from Tablemate and Bill: the same card as the plan, with the app's pill buttons and fields. */
+.card-panel{background:var(--surface);border:0;border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 24px;display:grid;gap:14px;margin-top:14px;min-width:0}
+.card-panel>h3{font:700 19px var(--font-display);letter-spacing:-.5px;margin:0}
+.card-panel p{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.card-panel .panel-label{margin:4px 0 0;color:var(--ink);font-weight:600}
+.card-panel input[type=checkbox]{accent-color:var(--purple);width:16px;height:16px;margin:0;flex:none}
+.pick-list{display:grid;gap:8px;padding:0;margin:0;list-style:none}
+.pick-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:13px}
+.pick-row small{color:var(--muted)}
+.pick-group{display:grid;gap:8px;min-width:0}
+.pick-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pick-form .text-input{flex:1 1 180px;min-width:0;width:auto}
+.bill-form{display:grid;gap:12px;min-width:0}
+.bill-field{display:grid;gap:6px;font-size:12px;font-weight:600;color:var(--ink)}
+.bill-field .text-input{font-weight:400;min-width:0}
+.bill-split-with{border:1px solid var(--line);border-radius:12px;padding:10px 14px 12px;margin:0;display:grid;gap:8px;min-width:0}
+.bill-split-with legend{padding:0 6px;font-size:12px;font-weight:600;color:var(--ink)}
+.bill-split-with label,.bill-paid label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.bill-paid{display:grid;gap:8px;min-width:0}
+.bill-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bill-transfers{margin:0;padding-left:18px;font-size:13px;color:var(--ink);display:grid;gap:4px}
+@media(max-width:620px){.card-panel{padding:18px 16px}.pick-row{align-items:flex-start}.pick-form .text-input{flex-basis:100%}}
+/* Group calendar: seven day columns on a phone scroll sideways with a visible cue, not clipped. */
+.groupcal-swipe{display:none;margin:0 0 10px;font-size:11px;color:var(--muted)}
+.guest-only-note{display:none}
+.guest-mode .guest-only-note{display:block}
+@media(max-width:620px){.groupcal-swipe{display:block}.groupcal-grid{min-width:0;width:max-content;grid-template-columns:84px repeat(var(--gc-days,7),88px)}}
