@@ -577,7 +577,8 @@ section.free-now::-webkit-scrollbar{display:none}
 .gc-event strong{display:block;font-weight:600}
 .gc-event.is-busy{background:var(--bg);color:var(--muted);border:1px dashed var(--line)}
 .gc-time{display:block;font-size:10px;color:var(--muted);margin-bottom:1px}
-.gc-free{font-size:11px;color:var(--faint,#b6ada6);margin:auto auto auto 2px}
+.gc-free{font-size:11px;color:#6f655e;margin:auto auto auto 2px}
+[data-theme="dark"] .gc-free{color:#b4a89d}
 .gc-muted{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;margin:auto auto auto 2px}
 .gc-muted .icon{width:13px;height:13px}
 .gc-private{color:var(--muted)}
