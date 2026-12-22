@@ -25,7 +25,7 @@ export function Together() {
           Finish a plan and it gets a stamp here. Each plan earns one, and it stays even if the group plans something new.
         </p>
       ) : (
-        <ol className="grid gap-4 sm:grid-cols-2" data-together-stamps>
+        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-together-stamps>
           {stamps.map((stamp) => (
             <StampCard key={stamp.id} stamp={stamp} memories={waddle.memories ?? []} members={waddle.members ?? []} me={waddle.me} canWrite={!waddle.guest} limit={waddle.memoryLimit} />
           ))}
@@ -65,7 +65,7 @@ function StampCard({
   }
 
   return (
-    <li className="flex gap-3 rounded-2xl border bg-card p-4" data-stamp={stamp.planId}>
+    <li className="flex min-w-0 gap-3 rounded-2xl border bg-card p-4" data-stamp={stamp.planId}>
       <div className="shrink-0">
         <Stamp design={stamp.design} seed={stamp.id} />
       </div>

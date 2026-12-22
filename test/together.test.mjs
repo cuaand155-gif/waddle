@@ -95,3 +95,18 @@ test("helpers add and remove only what they should", () => {
   assert.equal(removeOwnMemory(list, "m1", "b").length, 1, "someone else can't remove it");
   assert.equal(removeOwnMemory(list, "m1", "a").length, 0);
 });
+
+test("a member who leaves the group takes their memories with them, like their comments", () => {
+  const withBoth = normalizeWorkspaceState({
+    name: "Crew",
+    members: [{ id: "a", name: "Alex", busy: [], weekly: [] }, { id: "b", name: "Bo", busy: [], weekly: [] }],
+    plans: [past],
+    memories: [
+      { id: "m1", planId: "plan_past", at: "2026-12-10T15:00:00.000Z", authorId: "a", text: "Stays", createdAt: "2026-12-11T00:00:00Z" },
+      { id: "m2", planId: "plan_past", at: "2026-12-10T15:00:00.000Z", authorId: "b", text: "Leaves", createdAt: "2026-12-11T00:00:00Z" },
+    ],
+  });
+  assert.equal(withBoth.memories.length, 2);
+  const afterLeaving = normalizeWorkspaceState({ ...withBoth, members: withBoth.members.filter((member) => member.id !== "b"), memories: withBoth.memories });
+  assert.deepEqual(afterLeaving.memories.map((memory) => memory.id), ["m1"]);
+});
