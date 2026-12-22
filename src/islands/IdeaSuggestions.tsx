@@ -155,7 +155,7 @@ export function IdeaSuggestions() {
                   );
                 })}
               </ul>
-              <p className="mt-2 mb-0 text-[10px] text-muted-foreground">Events from Ticketmaster.</p>
+              <p className="mt-2 mb-0 text-[12px] text-muted-foreground">Events from Ticketmaster.</p>
             </>
           ) : null}
         </div>

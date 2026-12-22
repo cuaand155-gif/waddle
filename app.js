@@ -530,7 +530,7 @@ async function joinAsGuest(name) {
   rememberMemberId(payload.guest.memberId);
   render();
   recordVisit();
-  showToast(`You're in as ${name}. Mark when you're busy, then vote on a time.`);
+  // The guest banner already says this, so no toast: it covered the plan card on load.
 }
 
 /**
