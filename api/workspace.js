@@ -51,6 +51,7 @@ import {
 import { accountFromToken, bearer, config, send, userFromToken } from "./_supabase.js";
 import { mergeMemberComments } from "../lib/hangout.js";
 import { mergeMemberPlaces } from "../lib/places.js";
+import { mergeMemberBill } from "../lib/split.js";
 import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
 import { normalizeEmail } from "../lib/membership.js";
 import { insertRow, loadRow, saveIfUnchanged, updateRow } from "./_store.js";
@@ -444,6 +445,9 @@ async function handle(request, response) {
       plan.comments = mergeMemberComments(before, plan, caller?.id || null);
       plan.rsvp = mergeMemberRsvp(before, plan, caller?.id || null);
       plan.places = mergeMemberPlaces(before, plan, caller?.id || null);
+      // The bill (lib/split.js): a save can change the amounts, but each person's "paid up" flag is their own.
+      // A plan sent without a bill (an older page) keeps the stored one.
+      plan.bill = Object.prototype.hasOwnProperty.call(plan, "bill") ? mergeMemberBill(before?.bill, plan.bill, caller?.id || null) : before?.bill;
     }
   }
   delete incoming.plan;
