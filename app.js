@@ -84,7 +84,7 @@ import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPla
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
-import { MEMORY_TEXT, addMemoryTo, completedStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
+import { MEMORY_TEXT, addMemoryTo, mergeStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
 import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
 import { normalizeQuorum, quorumStatus, quorumText } from "./lib/quorum.js";
 import { guestUpdateFrom, isInviteCode, newGuestToken } from "./lib/guests.js";
@@ -1297,7 +1297,7 @@ function publishSnapshot(current = currentPlan()) {
     guest: Boolean(session.guest),
     card: current ? planCardModel(current) : null,
     // The bill and the Tablemate food (src/islands/BillSplit.tsx, src/islands/FoodPicks.tsx).
-    bill: current ? billScreenModel(current, session.state.members, memberId) : null,
+    bill: current ? billScreenModel(current, session.state.members, memberId, formerIds()) : null,
     food: current ? { blendId: foodBlendId(current.foodBlendId) || "", chosenPlace: current.chosenPlace || "" } : null,
     // For "Need ideas?" and "Happening near you" (src/islands/IdeaSuggestions.tsx).
     ideaTitles: session.state.ideas.map((idea) => idea.title),
@@ -1305,7 +1305,7 @@ function publishSnapshot(current = currentPlan()) {
     city: session.state.settings.city || "",
     signedIn: Boolean(ui.user),
     // Together (src/islands/Together.tsx): the passport stamps and the memories written on them.
-    stamps: completedStamps(session.state.plans || []),
+    stamps: mergeStamps(session.state.stamps, session.state.plans || []),
     memories: session.state.memories || [],
     members: session.state.members.filter((member) => !member.pending).map((member) => ({ id: member.id, name: member.name })),
     me: memberId,
@@ -3408,11 +3408,16 @@ provide("addPlace", async (name, url = "") => {
   showToast(`Added ${clean}, with your vote.`);
   return true;
 });
+// People who have left the group but still have a share on a bill (lib/split.js).
+function formerIds() {
+  return [...(session.state.formerMemberIds || []), ...(session.state.removedMemberIds || [])];
+}
 // Bill: the payer or anyone in the group can save the amounts; each person marks only their own share paid.
 provide("saveBill", async (fields) => {
   if (session.guest) return false;
   const planId = currentPlan()?.id;
-  const ids = new Set(session.state.members.filter((member) => !member.pending).map((member) => member.id));
+  // Current members and people who have left (their shares stay on the bill).
+  const ids = new Set([...session.state.members.filter((member) => !member.pending).map((member) => member.id), ...formerIds()]);
   const base = equalBill({ totalCents: fields.totalCents, paidBy: fields.paidBy, members: fields.splitWith, name: "Bill" });
   const bill = base && normalizeBill({ ...base, tipCents: fields.tipCents || 0, taxCents: fields.taxCents || 0, paidUp: fields.paidUp || [] }, ids);
   if (!bill) return showToast("Pick who paid, and who is splitting it."), false;

@@ -202,7 +202,7 @@
 
           <section class="groupcal-section" id="groupcalendar">
             <div class="section-heading">
-              <div><p class="eyebrow">THE WHOLE CREW</p><h2>What’s everyone up to?</h2><p>The group’s week at a glance. Event names show only when someone chooses to share them — otherwise you’ll just see when they’re busy.</p></div>
+              <div><p class="eyebrow">THE WHOLE CREW</p><h2>What’s everyone up to?</h2><p class="member-only">The group’s week at a glance. Event names show only when someone chooses to share them — otherwise you’ll just see when they’re busy.</p><p class="guest-only-note">The group’s week at a glance. Busy and free only for guests.</p></div>
               <div class="week-switcher">
                 <button id="groupCalPrevWeek" aria-label="Previous week">‹</button>
                 <strong id="groupCalWeekLabel">This week</strong>
@@ -211,6 +211,7 @@
               </div>
             </div>
             <div class="groupcal-card">
+              <p class="groupcal-swipe" aria-hidden="true">Swipe sideways to see every day →</p>
               <div class="groupcal-scroll">
                 <div class="groupcal-grid" id="groupCalGrid" role="grid" aria-label="Group calendar"></div>
               </div>
