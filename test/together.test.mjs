@@ -110,3 +110,74 @@ test("a member who leaves the group takes their memories with them, like their c
   const afterLeaving = normalizeWorkspaceState({ ...withBoth, members: withBoth.members.filter((member) => member.id !== "b"), memories: withBoth.memories });
   assert.deepEqual(afterLeaving.memories.map((memory) => memory.id), ["m1"]);
 });
+
+import { mergeStamps, normalizeStamps } from "../lib/together.js";
+
+test("an earned stamp stays after its plan is removed from the group", () => {
+  const earned = mergeStamps([], [past], NOW);
+  assert.equal(earned.length, 1);
+  const afterRemoval = mergeStamps(earned, [], NOW);
+  assert.equal(afterRemoval.length, 1, "removing the plan takes no stamp away");
+  assert.equal(afterRemoval[0].id, earned[0].id);
+});
+
+test("a stored stamp is not changed by a later edit to its plan", () => {
+  const earned = mergeStamps([], [past], NOW);
+  const renamed = mergeStamps(earned, [{ ...past, activity: "Something else" }], NOW);
+  assert.equal(renamed.length, 1);
+  assert.equal(renamed[0].activity, "Picnic");
+});
+
+test("stamps stored with bad data are dropped, and the same plan round never earns twice", () => {
+  const stamps = normalizeStamps([
+    { planId: "plan_past", at: "2026-12-10T15:00:00Z", end: "2026-12-10T17:00:00Z", activity: "Picnic" },
+    { planId: "plan_past", at: "2026-12-10T15:00:00Z", end: "2026-12-10T17:00:00Z", activity: "Picnic again" },
+    { planId: "bad id!", at: "2026-12-10T15:00:00Z", end: "2026-12-10T17:00:00Z", activity: "x" },
+    { planId: "plan_x", at: "not a date", end: "2026-12-10T17:00:00Z", activity: "x" },
+    { planId: "plan_y", at: "2026-12-10T15:00:00Z", end: "2026-12-10T17:00:00Z", activity: "" },
+  ]);
+  assert.equal(stamps.length, 1);
+  assert.equal(stamps[0].id, "plan_past:2026-12-10T15:00:00.000Z");
+  assert.equal(stamps[0].activity, "Picnic");
+});
+
+test("the passport keeps stamps for plans the group's plan list has pushed out", () => {
+  const many = Array.from({ length: 14 }, (_, i) => ({
+    id: `plan_${i}`,
+    activity: `Hangout ${i}`,
+    chosen: `2026-11-${String(i + 1).padStart(2, "0")}T15:00:00Z`,
+    chosenEnd: `2026-11-${String(i + 1).padStart(2, "0")}T17:00:00Z`,
+    createdAt: "2026-10-01T00:00:00Z",
+  }));
+  const state = normalizeWorkspaceState({ name: "Crew", members: [{ id: "a", name: "Alex", busy: [], weekly: [] }], plans: many });
+  assert.ok(state.plans.length <= 12, "the plan list is still capped");
+  const stamps = mergeStamps(state.stamps, state.plans, NOW);
+  assert.equal(stamps.length, 14, "all 14 earned stamps are kept");
+});
+
+test("a guest's view carries the passport stamps but no memories", () => {
+  const state = normalizeWorkspaceState({
+    name: "Crew",
+    members: [{ id: "a", name: "Alex", busy: [], weekly: [] }],
+    plans: [past],
+    memories: [{ id: "m1", planId: "plan_past", at: "2026-12-10T15:00:00.000Z", authorId: "a", text: "Secret note", createdAt: "2026-12-11T00:00:00Z" }],
+  });
+  const guest = guestView(state);
+  assert.equal(guest.stamps.length, 1);
+  assert.equal(guest.stamps[0].activity, "Picnic");
+  assert.equal(JSON.stringify(guest).includes("Secret note"), false);
+  assert.equal("memories" in guest, false);
+});
+
+test("a memory can stay on a stamp that was earned before its plan moved or was removed", () => {
+  const earned = mergeStamps([], [past], NOW);
+  const state = normalizeWorkspaceState({
+    name: "Crew",
+    members: [{ id: "a", name: "Alex", busy: [], weekly: [] }],
+    plans: [],
+    stamps: earned,
+    memories: [{ id: "m1", planId: "plan_past", at: "2026-12-10T15:00:00.000Z", authorId: "a", text: "Still here", createdAt: "2026-12-11T00:00:00Z" }],
+  });
+  assert.equal(state.stamps.length, 1);
+  assert.equal(state.memories.length, 1, "the memory is kept with its stamp");
+});

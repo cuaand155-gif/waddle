@@ -50,7 +50,7 @@ import {
 } from "../lib/guests.js";
 import { accountFromToken, bearer, config, send, userFromToken } from "./_supabase.js";
 import { mergeMemberComments } from "../lib/hangout.js";
-import { mergeMemberMemories } from "../lib/together.js";
+import { mergeMemberMemories, mergeStamps } from "../lib/together.js";
 import { mergeMemberPlaces } from "../lib/places.js";
 import { mergeMemberBill } from "../lib/split.js";
 import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
@@ -367,7 +367,7 @@ async function handle(request, response) {
 
   if (!current.row) {
     // The invite link is the server's to make, never the browser's.
-    const fresh = normalizeWorkspaceState({ ...incoming, ...(authenticatedUser ? { ownerId: authenticatedUser } : {}), hangouts: [], invite: slug === DEMO_SLUG ? null : freshInvite(), guests: null });
+    const fresh = normalizeWorkspaceState({ ...incoming, ...(authenticatedUser ? { ownerId: authenticatedUser } : {}), hangouts: [], stamps: [], invite: slug === DEMO_SLUG ? null : freshInvite(), guests: null });
     const created = await insertRow(url, key, slug, fresh);
     if (created.error) return send(response, 502, { error: "Unable to create workspace", detail: created.error });
     return send(response, 201, { slug, state: memberView(normalizeWorkspaceState(created.row?.state || fresh)), rev: created.row?.updated_at || null, persisted: true });
@@ -402,9 +402,11 @@ async function handle(request, response) {
   // manager. If that manager leaves, hand controls to an existing signed-in
   // member before saving. A group cannot be left with a stale manager id.
   let successorId = null;
+  let departedIds = [];
   if (slug !== DEMO_SLUG) {
     const remaining = new Set(incoming.members.map((member) => member.id));
     const removed = stored.members.filter((member) => !remaining.has(member.id));
+    departedIds = removed.map((member) => member.id);
     if (removed.some((member) => member.userId !== authenticatedUser && !canManage(stored, authenticatedUser))) {
       return send(response, 403, { error: "Only a group manager can remove another member." });
     }
@@ -421,6 +423,10 @@ async function handle(request, response) {
   else if (incoming.members.some((member) => member.userId === authenticatedUser)) incoming.ownerId = authenticatedUser;
   else delete incoming.ownerId;
   incoming.removedMemberIds = stored.removedMemberIds || [];
+  // Everyone who has left keeps their share on the bills (lib/split.js); recorded here, from the stored group.
+  const formerMemberIds = [...new Set([...(stored.formerMemberIds || []), ...departedIds])];
+  if (formerMemberIds.length) incoming.formerMemberIds = formerMemberIds;
+  else delete incoming.formerMemberIds;
   if (stored.orphanedAt) incoming.orphanedAt = stored.orphanedAt;
   else delete incoming.orphanedAt;
 
@@ -468,7 +474,9 @@ async function handle(request, response) {
   for (const id of new Set([...(stored.plans || []).map((plan) => plan.id), ...incoming.plans.map((plan) => plan.id)])) {
     hangouts = recordHangouts(hangouts, storedPlan(stored, id), incoming.plans.find((plan) => plan.id === id) || null, stored.members);
   }
-  const next = normalizeWorkspaceState({ ...incoming, hangouts, invite: stored.invite || null, guests: stored.guests || null });
+  // Earned passport stamps are kept from the stored group only (a save can't add or drop one).
+  const stamps = mergeStamps(stored.stamps, stored.plans || []);
+  const next = normalizeWorkspaceState({ ...incoming, hangouts, stamps, invite: stored.invite || null, guests: stored.guests || null });
 
   const saved = await saveIfUnchanged(url, key, slug, rev ? rev : null, next);
   if (saved.error) return send(response, 502, { error: "Unable to save workspace", detail: saved.error });

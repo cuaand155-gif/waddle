@@ -133,3 +133,125 @@ test("the bill screen model lists the group, hides guests, and knows whether I'v
   assert.equal(model.paidMe, true);
   assert.equal(billScreenModel({}, members, "a").bill, null);
 });
+
+import { participantsOf } from "../lib/split.js";
+import { normalizeWorkspaceState } from "../lib/planner.js";
+
+test("uneven shares: each person pays only for the items they share, to the cent", () => {
+  const bill = normalizeBill({
+    paidBy: "a",
+    items: [
+      { id: "1", name: "Pizza", cents: 1000, sharedBy: ["a", "b", "c"] },
+      { id: "2", name: "Salad", cents: 500, sharedBy: ["b"] },
+    ],
+  }, new Set(ids));
+  const owed = shares(bill, ids);
+  assert.deepEqual(owed, { a: 334, b: 333 + 500, c: 333 });
+  assert.equal(sum(owed), 1500);
+});
+
+test("rounding: a leftover cent of tip goes to the first person by id on a tie, and the shares add up exactly", () => {
+  const bill = normalizeBill({ paidBy: "c", tipCents: 1, taxCents: 0, items: [{ id: "1", name: "x", cents: 1000, sharedBy: ["a", "b"] }] }, new Set(ids));
+  const owed = shares(bill, ids);
+  assert.deepEqual(owed, { a: 501, b: 500, c: 0 }, "the odd cent goes to a");
+  assert.equal(sum(owed), 1001);
+});
+
+test("tax and tip split in proportion to items; a person with no items pays no tip", () => {
+  const bill = normalizeBill({
+    paidBy: "a",
+    tipCents: 100,
+    taxCents: 33,
+    items: [
+      { id: "1", name: "x", cents: 700, sharedBy: ["a"] },
+      { id: "2", name: "y", cents: 300, sharedBy: ["b"] },
+    ],
+  }, new Set(ids));
+  const owed = shares(bill, ids);
+  assert.equal(owed.c, 0);
+  assert.equal(owed.a, 700 + 70 + 23, "70% of tip and tax (23.1 rounds to 23)");
+  assert.equal(owed.b, 300 + 30 + 10, "30% of tip and tax");
+  assert.equal(sum(owed), billTotals(bill).total);
+});
+
+test("a payer who is not in the split is paid back the whole bill, and nets to zero", () => {
+  const bill = normalizeBill({ paidBy: "c", items: [{ id: "1", name: "x", cents: 900, sharedBy: ["a", "b"] }] }, new Set(ids));
+  assert.deepEqual(shares(bill, ids), { a: 450, b: 450, c: 0 });
+  const net = balances(bill, ids);
+  assert.deepEqual(net, { a: 450, b: 450, c: -900 });
+  assert.equal(sum(net), 0);
+  assert.deepEqual(settle(net), [{ from: "a", to: "c", cents: 450 }, { from: "b", to: "c", cents: 450 }]);
+});
+
+test("a member who leaves keeps their share: the bill still adds up and still settles", () => {
+  const bill = normalizeBill({
+    paidBy: "a",
+    items: [{ id: "1", name: "x", cents: 900, sharedBy: ["a", "b", "c"] }],
+  }, new Set(ids));
+  // b has left the group; the bill names b, so b's 300 is still owed, not dropped.
+  const remaining = ["a", "c"];
+  const owed = shares(bill, remaining);
+  assert.equal(owed.b, 300, "departed b keeps their share");
+  assert.equal(sum(owed), 900, "shares still add up to the total");
+  const net = balances(bill, remaining);
+  assert.equal(sum(net), 0);
+  assert.deepEqual(settle(net), [{ from: "b", to: "a", cents: 300 }, { from: "c", to: "a", cents: 300 }]);
+});
+
+test("a departed payer keeps the bill, and it still balances", () => {
+  const bill = normalizeBill({ paidBy: "b", items: [{ id: "1", name: "x", cents: 600, sharedBy: ["a", "b"] }] }, new Set(ids), ["b"]);
+  assert.ok(bill, "bill not dropped when the payer has left");
+  assert.equal(bill.paidBy, "b");
+  const net = balances(bill, ["a", "c"]);
+  assert.deepEqual(net, { a: 300, b: -300, c: 0 }, "the departed payer is owed the other half");
+  assert.equal(sum(net), 0);
+  assert.deepEqual(settle(net), [{ from: "a", to: "b", cents: 300 }]);
+});
+
+test("a stranger (never a member, never a former member) is still refused", () => {
+  assert.equal(normalizeBill({ paidBy: "x", items: [{ cents: 100, sharedBy: ["a"] }] }, new Set(ids), ["b"]), null);
+  const kept = normalizeBill({ paidBy: "a", items: [{ cents: 100, sharedBy: ["a", "x"] }] }, new Set(ids), ["b"]);
+  assert.deepEqual(kept.items[0].sharedBy, ["a"]);
+});
+
+test("the planner keeps a departed member's bill share when the group is normalized", () => {
+  const state = normalizeWorkspaceState({
+    members: [{ id: "a", name: "Ann" }, { id: "c", name: "Cy" }],
+    formerMemberIds: ["b"],
+    plans: [{
+      id: "p1",
+      activity: "Dinner",
+      bill: { paidBy: "a", items: [{ id: "1", name: "x", cents: 900, sharedBy: ["a", "b", "c"] }], paidUp: [] },
+    }],
+  });
+  const bill = state.plans[0].bill;
+  assert.ok(bill, "bill survives normalization");
+  assert.deepEqual(bill.items[0].sharedBy, ["a", "b", "c"], "b stays on the item");
+  assert.deepEqual(state.formerMemberIds, ["b"]);
+});
+
+test("the planner still drops an unknown person from a bill", () => {
+  const state = normalizeWorkspaceState({
+    members: [{ id: "a", name: "Ann" }],
+    plans: [{ id: "p1", activity: "Dinner", bill: { paidBy: "a", items: [{ id: "1", name: "x", cents: 900, sharedBy: ["a", "zed"] }] } }],
+  });
+  assert.deepEqual(state.plans[0].bill.items[0].sharedBy, ["a"]);
+});
+
+test("a departed person still appears on the bill screen, labelled, so their share is visible", () => {
+  const plan = { bill: { paidBy: "a", items: [{ id: "1", name: "x", cents: 900, sharedBy: ["a", "b"] }], paidUp: [] } };
+  const model = billScreenModel(plan, [{ id: "a", name: "Ann" }], "a", ["b"]);
+  assert.deepEqual(model.people.map((p) => p.id), ["a", "b"]);
+  assert.equal(model.people[1].left, true);
+  assert.deepEqual(participantsOf(model.bill), ["a", "b"]);
+});
+
+test("zero or negative totals are refused, and an empty split is refused", () => {
+  const members = ["a", "b"];
+  assert.equal(equalBill({ totalCents: 0, paidBy: "a", members }), null, "zero total");
+  assert.equal(equalBill({ totalCents: -500, paidBy: "a", members }), null, "negative total");
+  assert.equal(equalBill({ totalCents: 500, paidBy: "a", members: [] }), null, "nobody splitting");
+  assert.equal(equalBill({ totalCents: 500, paidBy: "zz", members }), null, "payer not known");
+  assert.equal(normalizeBill({ paidBy: "a", items: [{ id: "1", name: "x", cents: 0, sharedBy: ["a"] }] }, new Set(members)), null, "zero item");
+  assert.ok(equalBill({ totalCents: 1, paidBy: "a", members }), "one cent is fine");
+});
