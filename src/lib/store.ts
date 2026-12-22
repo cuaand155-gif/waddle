@@ -56,6 +56,30 @@ export interface WaddleSnapshot {
   groupSize: number;
   city: string;
   signedIn: boolean;
+  stamps: PassportStamp[];
+  memories: PassportMemory[];
+  members: { id: string; name: string }[];
+  me: string;
+  memoryLimit: number;
+}
+
+export interface PassportStamp {
+  id: string;
+  planId: string;
+  at: string;
+  end: string;
+  activity: string;
+  location: string;
+  design: string;
+}
+
+export interface PassportMemory {
+  id: string;
+  planId: string;
+  at: string;
+  authorId: string;
+  text: string;
+  createdAt: string;
 }
 
 /** The latest snapshot from app.js, or null before its first render. */
@@ -86,6 +110,8 @@ export const actions = {
   deleteComment: (id: string) => act("deleteComment", id),
   addIdea: (idea: { title: string; description?: string; location?: string; tag?: string }) => act("addIdea", idea) as Promise<boolean> | undefined,
   setCity: (city: string) => act("setCity", city),
+  addMemory: (stamp: PassportStamp, text: string) => act("addMemory", stamp, text) as Promise<boolean> | undefined,
+  deleteMemory: (id: string) => act("deleteMemory", id),
   loadEvents: (city: string) =>
     act("loadEvents", city) as Promise<{ configured: boolean; events: LocalEvent[] } | { error: string }> | undefined,
 };

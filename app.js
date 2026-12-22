@@ -82,6 +82,7 @@ import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepS
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
+import { MEMORY_TEXT, addMemoryTo, completedStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
 import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
 import { guestUpdateFrom, isInviteCode, newGuestToken } from "./lib/guests.js";
 import { membersWithoutVote, nextNudgeAt, notificationsFor, unseenCount } from "./lib/notifications.js";
@@ -1292,6 +1293,12 @@ function publishSnapshot(current = currentPlan()) {
     groupSize: session.state.members.filter((member) => !member.pending).length,
     city: session.state.settings.city || "",
     signedIn: Boolean(ui.user),
+    // Together (src/islands/Together.tsx): the passport stamps and the memories written on them.
+    stamps: completedStamps(session.state.plans || []),
+    memories: session.state.memories || [],
+    members: session.state.members.filter((member) => !member.pending).map((member) => ({ id: member.id, name: member.name })),
+    me: memberId,
+    memoryLimit: MEMORY_TEXT,
   });
 }
 
@@ -1436,6 +1443,28 @@ provide("deleteComment", async (id) => {
     if (plan) plan.comments = removeComment(plan.comments, id, memberId);
   });
   showToast("Comment deleted.");
+});
+
+/** Together: a memory on a finished plan's stamp. Returns whether it was saved. */
+provide("addMemory", async (stamp, text) => {
+  const body = String(text || "").replace(/\s+/g, " ").trim().slice(0, MEMORY_TEXT);
+  if (!body || !stamp?.planId || !stamp?.at || !me()) return false;
+  const id = createId("mem");
+  const createdAt = new Date().toISOString();
+  await mutate(
+    (draft) => {
+      draft.memories = addMemoryTo(draft.memories, { id, planId: stamp.planId, at: stamp.at, authorId: memberId, text: body, createdAt });
+    },
+    { note: `${displayName()} wrote a memory` }
+  );
+  return (session.state.memories || []).some((memory) => memory.id === id);
+});
+
+provide("deleteMemory", async (id) => {
+  await mutate((draft) => {
+    draft.memories = removeOwnMemory(draft.memories, id, memberId);
+  }, { note: "Memory removed" });
+  showToast("Memory removed.");
 });
 
 /** Returns whether the comment landed, so the card can give the words back if it didn't (offline guest, a lost race). */

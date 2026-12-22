@@ -6,11 +6,13 @@ import "./islands.css";
 import { PlanTabs } from "@/islands/PlanTabs";
 import { PlanCard } from "@/islands/PlanCard";
 import { IdeaSuggestions } from "@/islands/IdeaSuggestions";
+import { Together } from "@/islands/Together";
 
 const islands: Record<string, () => ReactNode> = {
   planTabsRoot: () => <PlanTabs />,
   planCardRoot: () => <PlanCard />,
   ideaSuggestionsRoot: () => <IdeaSuggestions />,
+  togetherRoot: () => <Together />,
 };
 
 for (const [id, render] of Object.entries(islands)) {
