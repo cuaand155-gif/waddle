@@ -6,7 +6,7 @@
 // through to the network.
 
 // Bump the version whenever SHELL changes; activate deletes the old cache.
-const CACHE = "waddle-v18";
+const CACHE = "waddle-v19";
 
 // The app shell: the page, every module app.js imports (directly or not), styles and icons.
 const SHELL = [
@@ -47,6 +47,7 @@ const SHELL = [
   "/lib/together.js",
   "/lib/upkeep.js",
   "/lib/invites.js",
+  "/lib/quorum.js",
   "/manifest.webmanifest",
   "/icons/favicon.svg",
   "/icons/icon-32.png",
@@ -121,14 +122,25 @@ self.addEventListener("push", (event) => {
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       tag: data.tag || undefined,
-      data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/" },
+      // Up to two buttons (Going, Can't make it) when the push carries a one-tap link (api/notify.js).
+      actions: Array.isArray(data.actions) ? data.actions.slice(0, 2) : undefined,
+      data: {
+        url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/",
+        rsvpToken: typeof data.rsvpToken === "string" ? data.rsvpToken : undefined,
+      },
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  const data = event.notification.data || {};
+  // A button answers in place: no sign-in is needed, the one-time link is the credential.
+  if (data.rsvpToken && (event.action === "going" || event.action === "cant")) {
+    event.waitUntil(answerFromNotification(data.rsvpToken, event.action === "going" ? "yes" : "no"));
+    return;
+  }
+  const url = new URL(data.url || "/", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find((client) => client.url === url);
@@ -136,3 +148,21 @@ self.addEventListener("notificationclick", (event) => {
     })
   );
 });
+
+// Saves a one-tap answer and says what happened, in a second quiet notification.
+async function answerFromNotification(token, answer) {
+  let saved = false;
+  try {
+    const response = await fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "rsvp", token, answer }),
+    });
+    saved = response.ok;
+  } catch {
+    saved = false;
+  }
+  const title = saved ? (answer === "yes" ? "You're going" : "Got it") : "Couldn't save that";
+  const body = saved ? "Waddle has your answer." : "Open Waddle to answer.";
+  return self.registration.showNotification(title, { body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: "rsvp-result" });
+}

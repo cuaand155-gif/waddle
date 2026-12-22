@@ -386,6 +386,9 @@
         <label class="field-label" for="planDecideBy">Decide by (optional)</label>
         <input class="text-input" type="date" id="planDecideBy" name="decideBy" />
         <p class="form-hint">If no time is picked by the end of this day, you get one reminder to pick. Nothing is picked for you.</p>
+        <label class="field-label" for="planQuorum">Needed to go (optional)</label>
+        <input class="text-input" type="number" id="planQuorum" name="quorum" min="2" max="50" step="1" inputmode="numeric" placeholder="e.g. 4" />
+        <p class="form-hint">Once a time is picked, the plan shows how many more people are needed. It is a suggestion only: it never picks a time or commits the group.</p>
         <button class="primary-button full" type="submit" id="planSubmit">Make plan</button>
       </form>
     </dialog>

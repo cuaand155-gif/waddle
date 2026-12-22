@@ -141,7 +141,9 @@ const DEFAULT_RPC = {
   },
 };
 
-export function createFakeSupabase({ tables = {}, users = FAKE_USERS, rpc = {} } = {}) {
+// `missing` lists tables that "don't exist yet" (as on a database that hasn't had
+// the new SQL run): every request to them answers like PostgREST does.
+export function createFakeSupabase({ tables = {}, users = FAKE_USERS, rpc = {}, missing = [] } = {}) {
   rpc = { ...DEFAULT_RPC, ...rpc };
   const db = { workspaces: [], ...structuredClone(tables) };
   const accounts = { ...users };
@@ -206,6 +208,7 @@ export function createFakeSupabase({ tables = {}, users = FAKE_USERS, rpc = {} }
 
     const table = /^\/rest\/v1\/([a-z_]+)$/.exec(url.pathname)?.[1];
     if (!table) return json(404, { message: "not found" });
+    if (missing.includes(table)) return json(404, { code: "42P01", message: `relation "public.${table}" does not exist` });
     const prefer = headerOf(init, "Prefer");
     const representation = /return=representation/.test(prefer);
     const params = [...url.searchParams.entries()];
@@ -282,7 +285,8 @@ export function createFakeSupabase({ tables = {}, users = FAKE_USERS, rpc = {} }
 export const FAKE_PUSH_ORIGIN = "https://push.waddle.test";
 
 function fakePush(fake, url, init = {}) {
-  (fake.db._push ||= []).push({ endpoint: url, ttl: headerOf(init, "TTL"), encoding: headerOf(init, "Content-Encoding"), bytes: init.body ? init.body.length : 0, at: new Date().toISOString() });
+  // `raw` is the encrypted message exactly as the push service receives it (tests decrypt it with the device's key).
+  (fake.db._push ||= []).push({ endpoint: url, ttl: headerOf(init, "TTL"), encoding: headerOf(init, "Content-Encoding"), bytes: init.body ? init.body.length : 0, raw: init.body ? Buffer.from(init.body) : null, at: new Date().toISOString() });
   return new Response(null, { status: /\/gone/.test(url) ? 410 : 201 });
 }
 
