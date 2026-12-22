@@ -86,6 +86,7 @@ import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
 import { MEMORY_TEXT, addMemoryTo, completedStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
 import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
+import { normalizeQuorum, quorumStatus, quorumText } from "./lib/quorum.js";
 import { guestUpdateFrom, isInviteCode, newGuestToken } from "./lib/guests.js";
 import { membersWithoutVote, nextNudgeAt, notificationsFor, unseenCount } from "./lib/notifications.js";
 import { pushSupport, urlBase64ToUint8Array } from "./lib/push.js";
@@ -1518,6 +1519,8 @@ function rsvpModel(plan, occurrence) {
   return {
     mine: rsvpAnswers(plan, occurrence)[memberId] || null,
     summary: [
+      // A suggestion only: the group still picks the time (lib/quorum.js).
+      quorumText(quorumStatus(plan, occurrence, session.state.members)),
       groups.yes.length ? `Going: ${names(groups.yes)}` : "",
       groups.maybe.length ? `Maybe: ${names(groups.maybe)}` : "",
       groups.no.length ? `Can’t: ${names(groups.no)}` : "",
@@ -3224,6 +3227,7 @@ function openPlanDialog(plan) {
   $("planStart").value = plan?.start || "";
   $("planEnd").value = plan?.end || "";
   $("planDecideBy").value = plan?.decideBy || "";
+  $("planQuorum").value = plan?.quorum || "";
   $("dateRangeFields").hidden = plan?.timing !== "range";
   $("planWhen").hidden = true;
   $("planDialogEyebrow").textContent = plan ? "EDIT PLAN" : "NEW PLAN";
@@ -3291,6 +3295,7 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
       ? { repeat: "none", cadence: String(form.get("repeat")).slice(6) }
       : { repeat: String(form.get("repeat") || "none") }),
     ...(normalizeDecideBy(String(form.get("decideBy") || "")) ? { decideBy: String(form.get("decideBy")) } : {}),
+    ...(normalizeQuorum(String(form.get("quorum") || "")) ? { quorum: normalizeQuorum(String(form.get("quorum") || "")) } : {}),
     updatedAt: new Date().toISOString(),
   };
   const previous = planIn(session.state, plan.id);
@@ -3983,9 +3988,10 @@ $("friendRequestForm").addEventListener("submit", async (event) => {
   friends.busy = true;
   const button = $("sendFriendRequest");
   button.disabled = true;
+  const recipient = recipientFor(field.value);
   const { error } = await friendStore.send({
     requesterId: ui.user.id,
-    ...recipientFor(field.value),
+    ...recipient,
     note: `${displayName()} wants to plan with you on Waddle.`,
   });
   friends.busy = false;
@@ -3997,7 +4003,25 @@ $("friendRequestForm").addEventListener("submit", async (event) => {
   field.value = "";
   await loadFriends({ force: true });
   showToast("Friend request sent.");
+  notifyFriendRequest(recipient);
 });
+
+// Tells the recipient's devices (only those that turned push on). Best effort: the request is already saved.
+async function notifyFriendRequest(recipient) {
+  // Only when this server sends pushes at all (pushState.configured, from /api/push).
+  if (!recipient || !pushState.configured) return;
+  try {
+    const token = await accessToken();
+    if (!token) return;
+    await fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ kind: "friend-request", ...recipient }),
+    });
+  } catch {
+    // Offline or push is off: the request still waits in the app.
+  }
+}
 
 // Friend invite links (lib/invites.js). The code is hashed before it leaves the
 // device; the database checks it and marks it used in one step.

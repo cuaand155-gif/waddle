@@ -134,6 +134,10 @@ async function retention(settings, now) {
     method: "DELETE", headers: restHeaders(settings.key),
   });
   if (!oldLogs.ok) throw new Error("notification log retention failed");
+  // One-tap links past their time (lib/rsvp-links.js). Best effort: before the SQL runs there is no table to clean.
+  await fetch(`${settings.url}/rest/v1/push_rsvp_tokens?${new URLSearchParams({ expires_at: `lt.${now.toISOString()}` })}`, {
+    method: "DELETE", headers: restHeaders(settings.key),
+  }).catch(() => null);
   let after = "";
   let checked = 0;
   let expired = 0;
