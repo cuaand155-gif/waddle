@@ -179,3 +179,23 @@ test("daily retention removes old bookings and guest passes", async (t) => {
   assert.deepEqual(fake.db.notification_log.map((row) => row.key), ["recent"]);
   assert.equal(fake.db.workspaces[0].state.members.some((person) => person.id === memberId), false);
 });
+
+test("account cleanup leaves no name, contact, busy title, place, note or private id of the departed person", () => {
+  const ME = "11111111-1111-1111-1111-111111111111";
+  const state = normalizeWorkspaceState({
+    ownerId: ME,
+    members: [
+      { id: "me", userId: ME, name: "Alexi Cuaand", email: "alexi@example.com", phone: "+15550001111", busy: [{ id: "b1", date: "2026-12-24", start: "09:00", end: "10:00", title: "Therapy with Dr Q", location: "12 Secret St" }] },
+      { id: "sam", userId: "sam", name: "Sam", email: "sam@example.com", busy: [] },
+    ],
+    ideas: [{ id: "i1", title: "Sushi", votes: ["me", "sam"], addedBy: "me" }],
+    plans: [{ id: "p1", title: "Dinner", createdBy: "me", places: [{ id: "pl1", name: "Mine Place", addedBy: "me", votes: ["me"] }], comments: [{ id: "c1", authorId: "me", text: "Alexi will bring wine" }], rsvp: { me: "yes", sam: "yes" } }],
+    activity: [{ id: "a1", message: "Alexi Cuaand joined the group" }, { id: "a2", message: "Sam added an idea" }],
+  });
+  const cleaned = removeAccountFromWorkspace(state, { id: ME, email: "alexi@example.com", phone: "+15550001111" });
+  const json = JSON.stringify(cleaned.state);
+  for (const needle of ["alexi@example.com", "+15550001111", "Alexi", "Therapy", "Secret St", "Mine Place", "wine", ME]) {
+    assert.doesNotMatch(json, new RegExp(needle.replace(/[.+]/g, "\\$&")), `still has ${needle}`);
+  }
+  assert.match(json, /Sam added an idea/);
+});
