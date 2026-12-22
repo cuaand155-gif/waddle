@@ -72,3 +72,12 @@ test("any member may pick a time that isn't picked yet, but moving a picked time
   picks[1].chosen = "2026-12-30T18:00:00.000Z";
   assert.equal(planEditDenied(stored, picks, SAM), false, "Sam picks the open time on Alexi's plan");
 });
+
+test("a member's save with no plans, or a plan with a shared field left out, is refused", () => {
+  assert.equal(planEditDenied(stored, [], SAM), true, "an empty list would wipe Alexi's plan");
+  const leftOut = copy(stored.plans);
+  delete leftOut[1].location;
+  assert.equal(planEditDenied(stored, leftOut, SAM), true, "omitting location from Alexi's plan is a change");
+  const own = copy(stored.plans).filter((plan) => plan.id === "plan_sam");
+  assert.equal(planEditDenied(stored, own, SAM), true, "dropping Alexi's plan from a list that keeps Sam's is refused");
+});

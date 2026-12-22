@@ -437,11 +437,12 @@ async function handle(request, response) {
   // Each plan is matched with its stored copy by id. An older browser that
   // still sends one `plan` changes only that plan and keeps the others.
   incoming.plans = incomingPlans(stored, incoming, payload?.state ?? payload);
+  // Checked even when the save holds no plans: an empty list must not wipe someone else's plans.
+  if (authenticatedUser === undefined) authenticatedUser = await userFromToken(url, key, bearer(request));
+  if (planEditDenied(stored, incoming.plans, authenticatedUser)) {
+    return send(response, 403, { error: "Only the person who made this plan, or a group manager, can change or remove it." });
+  }
   if (incoming.plans.length) {
-    if (authenticatedUser === undefined) authenticatedUser = await userFromToken(url, key, bearer(request));
-    if (planEditDenied(stored, incoming.plans, authenticatedUser)) {
-      return send(response, 403, { error: "Only the person who made this plan, or a group manager, can change or remove it." });
-    }
     const caller = authenticatedUser ? stored.members.find((member) => member.userId === authenticatedUser) || incoming.members.find((member) => member.userId === authenticatedUser) : null;
     for (const plan of incoming.plans) {
       const before = storedPlan(stored, plan.id);
@@ -531,7 +532,8 @@ export function planEditDenied(stored, plans, userId) {
     if (!after) return true;
     // Any member may pick a time that isn't picked yet (chosenBy records who); moving a picked time is the maker's or a manager's.
     const keys = before.chosen ? PLAN_SHARED_FIELDS : PLAN_SHARED_FIELDS.filter((key) => key !== "chosen" && key !== "chosenEnd");
-    return keys.some((key) => after[key] !== undefined && JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null));
+    // A shared field that is left out of the save counts as a change too.
+    return keys.some((key) => JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null));
   });
 }
 
