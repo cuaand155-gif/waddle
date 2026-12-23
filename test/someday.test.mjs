@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { addSomeday, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
+import { flagOn, FLAGS } from "../lib/flags.js";
+
+const now = "2026-12-23T12:00:00.000Z";
+
+test("the someday flag is off unless an override turns it on", () => {
+  assert.equal(FLAGS.someday, false);
+  assert.equal(flagOn("someday"), false);
+  assert.equal(flagOn("someday", { someday: true }), true);
+  assert.equal(flagOn("someday", { someday: "yes" }), false, "only a real true turns a flag on");
+});
+
+test("adding trims, caps the title and records who added it", () => {
+  const { list, item } = addSomeday([], { id: "s1", title: "  Go   to   Iceland  ", note: "in winter", memberId: "m1", now });
+  assert.equal(item.title, "Go to Iceland");
+  assert.equal(item.addedBy, "m1");
+  assert.equal(list.length, 1);
+  const long = addSomeday([], { id: "s2", title: "x".repeat(200), memberId: "m1", now });
+  assert.equal(long.item.title.length, TITLE_MAX);
+});
+
+test("adding refuses an empty title, an empty member id, a missing time and duplicates", () => {
+  assert.match(addSomeday([], { id: "s1", title: "   ", memberId: "m1", now }).error, /name/);
+  assert.match(addSomeday([], { id: "s1", title: "Ok", memberId: "", now }).error, /members/);
+  assert.ok(addSomeday([], { id: "s1", title: "Ok", memberId: "m1", now: "nope" }).error);
+  const first = addSomeday([], { id: "s1", title: "Sky diving", memberId: "m1", now });
+  assert.match(addSomeday(first.list, { id: "s2", title: "sky  DIVING", memberId: "m2", now }).error, /already/);
+});
+
+test("a list is capped, and a full list refuses new items", () => {
+  const raw = Array.from({ length: SOMEDAY_LIMIT + 5 }, (_, i) => ({ id: `s${i}`, title: `Idea ${i}`, addedBy: "m1", votes: [] }));
+  assert.equal(normalizeSomeday(raw).length, SOMEDAY_LIMIT);
+  assert.match(addSomeday(normalizeSomeday(raw), { id: "late", title: "Late", memberId: "m1", now }).error, /full/);
+});
+
+test("bad stored entries are dropped, not crashed on", () => {
+  const list = normalizeSomeday([null, 5, { id: "../x", title: "bad id" }, { id: "ok", title: "" }, { id: "good", title: "Kayak", votes: ["m1", "m1", 3, "../evil"] }]);
+  assert.deepEqual(list.map((item) => item.id), ["good"]);
+  assert.deepEqual(list[0].votes, ["m1"], "votes are unique and must be valid ids");
+  assert.deepEqual(normalizeSomeday("not a list"), []);
+});
+
+test("a vote toggles for one member, and members don't share votes", () => {
+  let list = addSomeday([], { id: "s1", title: "Pottery", memberId: "m1", now }).list;
+  list = toggleSomedayVote(list, "s1", "m2");
+  list = toggleSomedayVote(list, "s1", "m3");
+  assert.deepEqual(list[0].votes, ["m2", "m3"]);
+  list = toggleSomedayVote(list, "s1", "m2");
+  assert.deepEqual(list[0].votes, ["m3"]);
+});
+
+test("only who added an item, or the owner, can archive it; archived items leave the guest view", () => {
+  const list = addSomeday([], { id: "s1", title: "Ferris wheel", memberId: "m1", now }).list;
+  assert.match(archiveSomeday(list, "s1", { memberId: "m2", ownerId: "m9" }).error, /Only/);
+  const byAdder = archiveSomeday(list, "s1", { memberId: "m1", ownerId: "m9" });
+  assert.equal(byAdder.list[0].archived, true);
+  const byOwner = archiveSomeday(list, "s1", { memberId: "m9", ownerId: "m9" });
+  assert.equal(byOwner.list[0].archived, true);
+  assert.equal(guestSomedayView(byAdder.list).length, 0);
+  assert.match(archiveSomeday(list, "nope", { memberId: "m1", ownerId: "m9" }).error, /gone/);
+});
+
+test("marking done keeps the item with a date, once", () => {
+  const list = addSomeday([], { id: "s1", title: "Ski trip", memberId: "m1", now }).list;
+  const done = markSomedayDone(list, "s1", "2027-02-01T00:00:00.000Z");
+  assert.equal(done[0].doneAt, "2027-02-01T00:00:00.000Z");
+  const again = markSomedayDone(done, "s1", "2028-01-01T00:00:00.000Z");
+  assert.equal(again[0].doneAt, "2027-02-01T00:00:00.000Z", "the first done date stays");
+});
+
+test("guests see titles, notes and counts, never voter or adder ids", () => {
+  let list = addSomeday([], { id: "s1", title: "Bake bread", note: "sourdough", memberId: "m1", now }).list;
+  list = toggleSomedayVote(list, "s1", "m2");
+  const view = guestSomedayView(list);
+  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "doneAt", "id", "note", "title", "voteCount"]);
+  assert.equal(view[0].voteCount, 1);
+  assert.equal(JSON.stringify(view).includes("m1"), false);
+  assert.equal(JSON.stringify(view).includes("m2"), false);
+});
