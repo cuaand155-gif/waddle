@@ -2812,3 +2812,48 @@ describe("bucket list for guests (invite link, no account)", () => {
     });
   }
 });
+
+describe("bill with a former member (Tablemate deleted data)", () => {
+  const SLUG = "bill-former-0001";
+  browserTest("a bill that names a deleted Tablemate member shows them as Former member, with the total kept", { db: true, signedIn: true }, async ({ page, go }) => {
+    const at = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const end = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000).toISOString();
+    const gone = "former-1a2b3c4d";
+    const group = {
+      name: "Dinner club",
+      ownerId: ALEXI,
+      members: [{ id: "m_alexi", name: "Alexi", userId: ALEXI }, { id: "m_sam", name: "Sam", userId: SAM }],
+      plan: {
+        id: "plan_bill",
+        activity: "Dinner",
+        chosen: at,
+        chosenEnd: end,
+        bill: {
+          currency: "CAD",
+          paidBy: "m_alexi",
+          items: [
+            { id: "i1", name: "Pizza", cents: 3000, sharedBy: ["m_alexi", "m_sam", gone] },
+            { id: "i2", name: "Wine", cents: 1200, sharedBy: [gone] },
+          ],
+          tipCents: 0,
+          taxCents: 0,
+          paidUp: [gone],
+        },
+      },
+      hangouts: [{ planId: "plan_bill", at, end, attendees: [ALEXI, SAM] }],
+    };
+    const response = await fetch(`${state.dbBase}/__fake-db`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tables: { workspaces: [{ slug: SLUG, state: group, updated_at: new Date().toISOString() }] } }),
+    });
+    assert.equal(response.status, 200);
+    await go(`/?w=${SLUG}`);
+    const bill = page.locator(".bill-split");
+    await bill.waitFor({ state: "visible" });
+    const text = await bill.innerText();
+    assert.match(text, /Former member/, "the deleted person is named as a former member, not a raw id");
+    assert.doesNotMatch(text, /former-1a2b3c4d/, "the raw id is never shown");
+    assert.match(text, /\$42\.00/, "the total still includes their share");
+  });
+});
