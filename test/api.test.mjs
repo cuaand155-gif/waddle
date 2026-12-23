@@ -667,3 +667,29 @@ test("an older page that still sends one `plan` changes only that plan and never
   assert.equal(cleared.status, 200);
   assert.equal(cleared.body.state.plans.length, 2, "an old page's empty plan removes nothing");
 });
+
+test("only the owner can make someone an organizer; an organizer can then edit plans", async (t) => {
+  const row = oneGroup(t, {
+    name: "Friends", ownerId: "user-1",
+    members: [{ id: "a", name: "Ada", userId: "user-1" }, { id: "b", name: "Bo", userId: "user-2" }],
+    plans: [{ id: "plan-1", activity: "Dinner", createdBy: "a" }],
+  });
+  const selfPromote = await call(workspaceHandler, {
+    method: "PUT", query: { slug: "team" }, headers: { authorization: "Bearer other-token" },
+    body: { rev: row.updated_at, state: { ...row.state, members: [row.state.members[0], { ...row.state.members[1], role: "organizer" }] } },
+  });
+  assert.equal(selfPromote.status, 403, "a member cannot make themselves an organizer");
+  assert.match(selfPromote.body.error, /owner can change roles/);
+  const promoted = await call(workspaceHandler, {
+    method: "PUT", query: { slug: "team" }, headers: SIGNED_IN,
+    body: { rev: row.updated_at, state: { ...row.state, members: [row.state.members[0], { ...row.state.members[1], role: "organizer" }] } },
+  });
+  assert.equal(promoted.status, 200);
+  const organizer = promoted.body.state.members.find((member) => member.userId === "user-2");
+  assert.equal(organizer.role, "organizer");
+  const renamed = await call(workspaceHandler, {
+    method: "PUT", query: { slug: "team" }, headers: { authorization: "Bearer other-token" },
+    body: { rev: promoted.body.rev, state: { ...promoted.body.state, plans: [{ ...promoted.body.state.plans[0], activity: "Brunch" }] } },
+  });
+  assert.equal(renamed.status, 200, "an organizer can change a plan made by someone else");
+});

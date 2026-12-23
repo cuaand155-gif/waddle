@@ -2310,6 +2310,19 @@ describe("guests: invite links work without an account", () => {
     assert.match(await page.locator(".person-card.is-you").innerText(), /Casey/, "the same guest, back in with the new link");
   });
 
+  browserTest("the owner makes Sam an organizer, and takes it back", { db: true, signedIn: true }, async ({ page, go }) => {
+    await seedGroup();
+    await go(`/?w=${SLUG}`);
+    await page.locator("#managePeople").click();
+    assert.equal(await page.locator('#savedPeople [data-member-role="m_alexi"]').count(), 0, "the owner is never offered a role button for themselves");
+    await page.locator('#savedPeople [data-member-role="m_sam"]').click();
+    await toastSays(page, /Sam Rivera can now manage plans and polls/);
+    await eventually(async () => (await db.group()).members.find((member) => member.id === "m_sam")?.role === "organizer", "Sam's organizer role");
+    await page.locator('#savedPeople [data-member-role="m_sam"]').click();
+    await toastSays(page, /Sam Rivera is a member again/);
+    await eventually(async () => !(await db.group()).members.find((member) => member.id === "m_sam")?.role, "Sam back to a member");
+  });
+
   browserTest("the owner removes a guest, and their votes disappear", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
     await seedGroup();
     await joinAs(page, go, "Casey");
