@@ -1449,7 +1449,7 @@ function planCardModel(plan) {
     id: plan.id,
     chosen,
     // Only the person who made a plan, or the organizer, can edit or remove it.
-    canManage: !session.guest && (session.slug === DEMO_SLUG || !session.state.ownerId || session.state.ownerId === ui.user?.id || plan.createdBy === memberId),
+    canManage: !session.guest && (session.slug === DEMO_SLUG || !session.state.ownerId || session.state.ownerId === ui.user?.id || plan.createdBy === memberId || session.state.members.find((entry) => entry.id === memberId)?.role === "organizer"),
     title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
     timing: (occurrence
       ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
@@ -3664,6 +3664,35 @@ async function pickPlanTime(chosen, windowEnd) {
 
 /* People */
 
+/** Owner-only: make a signed-in member an organizer (plans and polls), or take it back. */
+function memberRoleButton(member) {
+  if (!canRemoveMembers() || member.guest || member.id === memberId || member.userId === session.state.ownerId) return "";
+  const organizer = member.role === "organizer";
+  return `<button type="button" class="member-only" data-member-role="${escapeAttribute(member.id)}">${organizer ? "Stop organizing" : "Make organizer"}</button>`;
+}
+
+async function setMemberRole(id) {
+  const member = session.state.members.find((entry) => entry.id === id);
+  if (!member) return;
+  const organizer = member.role !== "organizer";
+  const saved = await mutate(
+    (draft) => {
+      const target = draft.members.find((entry) => entry.id === id);
+      if (!target) return;
+      if (organizer) target.role = "organizer";
+      else delete target.role;
+    },
+    { note: `${member.name} is ${organizer ? "an organizer" : "a member"} now` }
+  );
+  renderSavedPeople();
+  showToast(saved === false ? "Couldn't change their role." : organizer ? `${member.name} can now manage plans and polls.` : `${member.name} is a member again.`);
+}
+
+$("savedPeople").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-member-role]");
+  if (button) setMemberRole(button.dataset.memberRole);
+});
+
 function renderSavedPeople() {
   $("inviteLink").value = inviteUrl();
   $("pickInviteContact").hidden = typeof navigator.contacts?.select !== "function";
@@ -3673,7 +3702,7 @@ function renderSavedPeople() {
     .map(
       (member) => `<div class="saved-person${member.guest ? " is-guest" : ""}"><span class="saved-person-icon">•</span><span>${escapeHtml(member.name)}</span><small>${member.id === memberId ? (member.guest ? "You (guest)" : "You") : member.guest ? "Guest" : member.pending ? "Invited" : "Sharing"}</small>${
         member.id === memberId || !canRemoveMembers() ? "" : `<button type="button" class="member-only" data-remove-member="${escapeAttribute(member.id)}" aria-label="Remove ${escapeAttribute(member.name)}">${svgIcon("x")}</button>`
-      }</div>`
+      }${memberRoleButton(member)}</div>`
     )
     .join("");
   renderInviteControls();

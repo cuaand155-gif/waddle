@@ -108,7 +108,7 @@ test("suggestBestTime: votes count most, then who's free, then sooner", async ()
   assert.equal(best.reason, "2 votes · 2 of 3 free");
   const noVotes = suggestBestTime([options[0], { ...options[0], start: at("2026-10-07T18:00:00Z") }], { memberCount: 3, now });
   assert.equal(noVotes.start.toISOString(), "2026-10-06T18:00:00.000Z");
-  assert.equal(noVotes.reason, "everyone's free · soonest");
+  assert.equal(noVotes.reason, "everyone's free · tied 2 ways · soonest shown · an organizer picks");
   assert.equal(suggestBestTime([], { now }), null);
   assert.equal("score" in best, false);
 });
