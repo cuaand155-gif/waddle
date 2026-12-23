@@ -110,6 +110,13 @@ function canManage(state, userId) {
   return state.members.some((member) => member.userId === userId);
 }
 
+/** Owners and organizers manage plans and polls; everyone else votes and suggests. */
+export function canOrganize(state, userId) {
+  if (!userId) return false;
+  if (canManage(state, userId)) return true;
+  return state.members.some((member) => member.userId === userId && member.role === "organizer");
+}
+
 function canClaimManager(state, memberId) {
   return Boolean(memberId && !state.ownerId && !state.members.some((member) => member.userId) &&
     state.orphanedAt && Date.parse(state.guests?.[memberId]?.joinedAt) < Date.parse(state.orphanedAt));
@@ -412,6 +419,14 @@ async function handle(request, response) {
     if (removed.some((member) => member.userId !== authenticatedUser && !canManage(stored, authenticatedUser))) {
       return send(response, 403, { error: "Only a group manager can remove another member." });
     }
+    // Roles are the owner's call: a member can't make anyone an organizer, or undo one.
+    const roleChanged = incoming.members.some((member) => {
+      const before = stored.members.find((entry) => entry.id === member.id);
+      return (before?.role ?? null) !== (member.role ?? null);
+    });
+    if (roleChanged && !canManage(stored, authenticatedUser)) {
+      return send(response, 403, { error: "Only the group's owner can change roles." });
+    }
     if (removed.some((member) => member.userId === stored.ownerId)) {
       const successor = stored.members.find((member) => member.userId && member.userId !== stored.ownerId && remaining.has(member.id));
       if (!successor) return send(response, 409, { error: "Add another signed-in member before the last manager leaves." });
@@ -540,7 +555,7 @@ export const PLAN_SHARED_FIELDS = ["activity", "location", "audience", "timing",
  * places, bill) are left out on purpose, so any member can still answer.
  */
 export function planEditDenied(stored, plans, userId) {
-  if (!userId || canManage(stored, userId)) return false;
+  if (!userId || canOrganize(stored, userId)) return false;
   const caller = stored.members.find((member) => member.userId === userId);
   if (!caller) return true;
   const kept = new Map((plans || []).map((plan) => [plan.id, plan]));
