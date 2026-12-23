@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addSomeday, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
+import { BUCKET_KINDS, addSomeday, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
 import { flagOn, FLAGS } from "../lib/flags.js";
 
 const now = "2026-12-23T12:00:00.000Z";
@@ -74,8 +74,42 @@ test("guests see titles, notes and counts, never voter or adder ids", () => {
   let list = addSomeday([], { id: "s1", title: "Bake bread", note: "sourdough", memberId: "m1", now }).list;
   list = toggleSomedayVote(list, "s1", "m2");
   const view = guestSomedayView(list);
-  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "doneAt", "id", "note", "title", "voteCount"]);
+  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "doneAt", "id", "kind", "note", "title", "voteCount"]);
   assert.equal(view[0].voteCount, 1);
   assert.equal(JSON.stringify(view).includes("m1"), false);
   assert.equal(JSON.stringify(view).includes("m2"), false);
+});
+
+import { normalizeWorkspaceState } from "../lib/planner.js";
+import { guestView } from "../lib/guests.js";
+
+test("the group keeps its Someday list, and a group with none stays unchanged", () => {
+  const base = normalizeWorkspaceState({ name: "Crew", members: [{ id: "m1", name: "Ana" }] });
+  assert.equal(base.someday, undefined, "no list is stored when there are no items");
+  const withList = normalizeWorkspaceState({ ...base, someday: [{ id: "s1", title: "Kayak", addedBy: "m1", votes: ["m1"] }] });
+  assert.equal(withList.someday[0].title, "Kayak");
+  assert.deepEqual(withList.someday[0].votes, ["m1"]);
+});
+
+test("guests get the Someday titles and counts from the group, with no member ids", () => {
+  const state = normalizeWorkspaceState({
+    name: "Crew",
+    members: [{ id: "m1", name: "Ana" }],
+    someday: [{ id: "s1", title: "Kayak", addedBy: "m1", votes: ["m1", "m2"], archived: false }, { id: "s2", title: "Old", addedBy: "m1", votes: [], archived: true }],
+  });
+  const guest = guestView(state);
+  assert.equal(guest.someday.length, 1, "archived items are left out");
+  assert.equal(guest.someday[0].voteCount, 2);
+  const text = JSON.stringify(guest.someday);
+  assert.equal(text.includes("addedBy"), false);
+  assert.equal(text.includes("votes"), false);
+});
+
+test("an item can carry one of the bucket kinds; an unknown kind is dropped", () => {
+  const kinds = BUCKET_KINDS.map((kind) => kind.key);
+  assert.deepEqual(kinds, ["place", "film", "book", "restaurant", "concert", "experience", "skill", "game", "dream"]);
+  const ok = addSomeday([], { id: "s1", title: "Pottery class", kind: "skill", memberId: "m1", now });
+  assert.equal(ok.item.kind, "skill");
+  const bad = normalizeSomeday([{ id: "s2", title: "Mystery", kind: "spaceship", addedBy: "m1", votes: [] }]);
+  assert.equal(bad[0].kind, "");
 });

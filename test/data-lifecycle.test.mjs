@@ -199,3 +199,33 @@ test("account cleanup leaves no name, contact, busy title, place, note or privat
   }
   assert.match(json, /Sam added an idea/);
 });
+
+test("a save from an older page that doesn't send the bucket list keeps the stored list", async (t) => {
+  const stored = normalizeWorkspaceState({
+    ...group(),
+    someday: [{ id: "s1", title: "Skydiving", kind: "experience", addedBy: "alexi", addedAt: old, votes: ["sam"] }],
+  });
+  const fake = createFakeSupabase({ tables: { workspaces: [{ slug: "friends", state: stored, updated_at: old }] } });
+  const restore = installFakeSupabase(fake);
+  t.after(restore);
+  // The older page sends the group without a `someday` key at all.
+  const { someday: _dropped, ...olderPage } = JSON.parse(JSON.stringify(stored));
+  const save = response();
+  await workspaceHandler({ method: "PUT", query: { slug: "friends" }, headers: { authorization: "Bearer fake-token" }, body: { state: { ...olderPage, name: "Friends renamed" } } }, save);
+  assert.equal(save.out.status, 200, JSON.stringify(save.out.body));
+  assert.equal(fake.db.workspaces[0].state.name, "Friends renamed");
+  assert.deepEqual(fake.db.workspaces[0].state.someday.map((item) => [item.title, item.kind, item.votes]), [["Skydiving", "experience", ["sam"]]]);
+});
+
+test("a save that sends a bucket list replaces the stored one", async (t) => {
+  const stored = normalizeWorkspaceState({ ...group(), someday: [{ id: "s1", title: "Skydiving", addedBy: "alexi", addedAt: old, votes: [] }] });
+  const fake = createFakeSupabase({ tables: { workspaces: [{ slug: "friends", state: stored, updated_at: old }] } });
+  const restore = installFakeSupabase(fake);
+  t.after(restore);
+  const sent = JSON.parse(JSON.stringify(stored));
+  sent.someday = [];
+  const save = response();
+  await workspaceHandler({ method: "PUT", query: { slug: "friends" }, headers: { authorization: "Bearer fake-token" }, body: { state: sent } }, save);
+  assert.equal(save.out.status, 200, JSON.stringify(save.out.body));
+  assert.equal(fake.db.workspaces[0].state.someday, undefined);
+});
