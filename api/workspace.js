@@ -360,6 +360,8 @@ async function handle(request, response) {
   }
 
   const incoming = normalizeWorkspaceState(payload?.state ?? payload);
+  // An older page that doesn't send a Someday list keeps the stored one (lib/someday.js).
+  const sentSomeday = Object.prototype.hasOwnProperty.call(payload?.state ?? payload ?? {}, "someday");
   if (stateTooLarge(incoming)) return send(response, 413, { error: "Workspace is too large" });
 
   const current = await loadRow(url, key, slug);
@@ -465,6 +467,11 @@ async function handle(request, response) {
     }
   }
   delete incoming.plan;
+
+  if (!sentSomeday) {
+    if (stored.someday) incoming.someday = stored.someday;
+    else delete incoming.someday;
+  }
 
   // Together: a member's save changes only their own passport memories; everyone
   // else's stay as stored (see lib/together.js). An older page without a memories

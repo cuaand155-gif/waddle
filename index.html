@@ -257,6 +257,18 @@
             <div class="idea-grid" id="ideaGrid"></div>
           </section>
 
+          <section class="someday-section" id="someday" aria-labelledby="somedayTitle" hidden>
+            <div class="section-heading compact">
+              <div><p class="eyebrow">SOMEDAY</p><h2 id="somedayTitle">Bucket list</h2><p class="form-hint">Places, films, books, restaurants and more the group wants to do one day. Vote on the ones you want.</p></div>
+            </div>
+            <form class="someday-form member-only" id="somedayForm">
+              <input class="text-input" id="somedayInput" maxlength="80" placeholder="Add something to do one day" aria-label="Add something to do one day" autocomplete="off" />
+              <select class="text-input" id="somedayKind" aria-label="Kind of item"><option value="">Kind (optional)</option></select>
+              <button class="primary-button small" type="submit">Add</button>
+            </form>
+            <ul class="someday-list" id="somedayList"></ul>
+          </section>
+
           <section class="together-section" id="together" aria-labelledby="togetherTitle">
             <div id="togetherRoot"></div>
           </section>

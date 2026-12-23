@@ -2720,3 +2720,28 @@ describe("plans: the best time, and talking it over", () => {
     assert.ok(overflow <= 1, `nothing scrolls sideways on a phone (overflow ${overflow}px: ${wide.join(" | ")})`);
   });
 });
+
+describe("someday (behind the someday flag)", () => {
+  browserTest("someday: hidden while the flag is off", { signedIn: true }, async ({ page, go }) => {
+    await go("/");
+    assert.equal(await page.locator("#someday").isHidden(), true, "the list is not shown with the flag off");
+  });
+
+  browserTest("someday: with the flag on, a member adds, votes, marks done and archives an item", { signedIn: true }, async ({ page, go }) => {
+    await page.addInitScript(() => {
+      window.WADDLE_FLAG_OVERRIDES = { someday: true };
+    });
+    await go("/");
+    await page.locator("#someday").waitFor({ state: "visible" });
+    await page.fill("#somedayInput", "Sky diving");
+    await page.locator("#somedayForm button[type=submit]").click();
+    await page.locator("#somedayList li", { hasText: "Sky diving" }).waitFor();
+    await page.locator("#somedayList li", { hasText: "Sky diving" }).locator("[data-someday-vote]").click();
+    await page.locator("#somedayList li", { hasText: "Sky diving" }).locator("[data-someday-vote]", { hasText: "Voted · 1" }).waitFor();
+    await page.locator("#somedayList li", { hasText: "Sky diving" }).locator("[data-someday-done]").click();
+    await page.locator("#somedayList li.done", { hasText: "Sky diving" }).waitFor();
+    await page.locator("#somedayList li", { hasText: "Sky diving" }).locator("[data-someday-archive]").click();
+    await page.locator("#somedayList li", { hasText: "Sky diving" }).waitFor({ state: "detached" });
+    assert.match(await page.locator("#somedayList").innerText(), /Nothing yet/);
+  });
+});
