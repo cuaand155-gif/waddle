@@ -255,3 +255,31 @@ test("zero or negative totals are refused, and an empty split is refused", () =>
   assert.equal(normalizeBill({ paidBy: "a", items: [{ id: "1", name: "x", cents: 0, sharedBy: ["a"] }] }, new Set(members)), null, "zero item");
   assert.ok(equalBill({ totalCents: 1, paidBy: "a", members }), "one cent is fine");
 });
+
+test("a bill that names a deleted Tablemate member keeps their share and the total", () => {
+  const gone = "former-1a2b3c4d";
+  const bill = normalizeBill({
+    paidBy: "m_alexi",
+    items: [{ id: "i1", name: "Pizza", cents: 3000, sharedBy: ["m_alexi", "m_sam", gone] }, { id: "i2", name: "Wine", cents: 1200, sharedBy: [gone] }],
+    paidUp: [gone],
+  }, new Set(["m_alexi", "m_sam"]));
+  assert.deepEqual(bill.items.map((item) => item.sharedBy), [["m_alexi", "m_sam", gone], [gone]]);
+  assert.deepEqual(bill.paidUp, [gone]);
+  assert.equal(billTotals(bill).total, 4200);
+  const owed = shares(bill, ["m_alexi", "m_sam"]);
+  assert.equal(Object.values(owed).reduce((sum, cents) => sum + cents, 0), 4200);
+  assert.equal(owed[gone], 2200);
+});
+
+test("a deleted member who paid keeps the bill, labelled as a former member on the screen", () => {
+  const gone = "former-9f8e7d6c";
+  const model = billScreenModel({ bill: { paidBy: gone, items: [{ id: "i1", name: "Dinner", cents: 5000, sharedBy: ["m_alexi", gone] }], paidUp: [] } }, [{ id: "m_alexi", name: "Alexi" }], "m_alexi", []);
+  assert.ok(model.bill, "the bill is not dropped");
+  assert.equal(model.bill.paidBy, gone);
+  assert.deepEqual(model.people.find((person) => person.id === gone), { id: gone, name: "Former member", left: true });
+});
+
+test("an id that only looks like a former member is still refused", () => {
+  const bill = normalizeBill({ paidBy: "m_alexi", items: [{ id: "i1", name: "Tea", cents: 500, sharedBy: ["former-12345", "former-ABCDEF12", "m_alexi"] }] }, new Set(["m_alexi"]));
+  assert.deepEqual(bill.items[0].sharedBy, ["m_alexi"]);
+});
