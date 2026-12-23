@@ -56,3 +56,22 @@ test("a member can still pick an open time on someone else's plan", () => {
   picked[0].chosenBy = "m-member";
   assert.equal(planEditDenied(before, picked, MEMBER), false);
 });
+
+test("groups from before roles keep their permissions: no owner means any signed-in member manages, and nobody gets a role for free", () => {
+  const legacy = normalizeWorkspaceState({
+    name: "Old",
+    members: [{ id: "a", name: "A", userId: "u-a" }, { id: "b", name: "B", userId: "u-b" }],
+    plans: [{ id: "p", activity: "Walk", createdBy: "a", chosen: null }],
+  });
+  assert.equal(legacy.members.every((member) => member.role === undefined), true);
+  assert.equal(canOrganize(legacy, "u-b"), true, "same as canManage today for a group with no owner");
+  assert.equal(canOrganize(legacy, "u-stranger"), false);
+});
+
+test("an owned group's existing members keep exactly what they had: vote and suggest, not edit others' plans", () => {
+  const state = group();
+  const edited = structuredClone(state.plans);
+  edited[0].activity = "Brunch";
+  assert.equal(planEditDenied(state, edited, MEMBER), true);
+  assert.equal(state.members.find((member) => member.userId === MEMBER).role, undefined);
+});
