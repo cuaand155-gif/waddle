@@ -80,7 +80,7 @@ import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
-import { BUCKET_KINDS, addSomeday, archiveSomeday, markSomedayDone, normalizeSomeday, toggleSomedayVote } from "./lib/someday.js";
+import { BUCKET_KINDS, addSomeday, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
@@ -1271,7 +1271,7 @@ function renderSomeday() {
     $("somedayKind").innerHTML = '<option value="">Kind (optional)</option>' + BUCKET_KINDS.map((kind) => `<option value="${kind.key}">${kind.label}</option>`).join("");
   }
   const owner = session.state.ownerId;
-  const items = (session.guest ? session.state.someday || [] : normalizeSomeday(session.state.someday)).filter((item) => !item.archived);
+  const items = session.guest ? session.state.someday || [] : rankSomeday(session.state.someday);
   $("somedayList").innerHTML = items.length
     ? items.map((item) => {
         const count = session.guest ? item.voteCount || 0 : item.votes.length;
@@ -1280,10 +1280,11 @@ function renderSomeday() {
         const actions = session.guest
           ? ""
           : `<button type="button" data-someday-vote="${escapeAttribute(item.id)}" aria-pressed="${voted}">${voted ? "Voted" : "Vote"} · ${count}</button>` +
-            (item.doneAt ? "" : `<button type="button" data-someday-done="${escapeAttribute(item.id)}">Done</button>`) +
+            (item.doneAt ? `<button type="button" data-someday-reopen="${escapeAttribute(item.id)}">Reopen</button>` : `<button type="button" data-someday-done="${escapeAttribute(item.id)}">Done</button>`) +
             (canArchive ? `<button type="button" class="quiet" data-someday-archive="${escapeAttribute(item.id)}">Archive</button>` : "");
         const kindLabel = BUCKET_KINDS.find((kind) => kind.key === item.kind)?.label || "";
-        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${kindLabel ? `<small>${escapeHtml(kindLabel)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}</div><div class="someday-actions">${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
+        const meta = [kindLabel, item.costBand, item.wishDate ? `by ${item.wishDate}` : ""].filter(Boolean).join(" · ");
+        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}</div><div class="someday-actions">${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
       }).join("")
     : '<li class="empty-note">Nothing yet. Add the first thing you\'d like to do.</li>';
 }
@@ -1295,7 +1296,7 @@ $("somedayForm").addEventListener("submit", async (event) => {
   const id = createId("someday");
   let error = "";
   await mutate((draft) => {
-    const result = addSomeday(draft.someday || [], { id, title, kind: $("somedayKind").value, memberId, now: new Date().toISOString() });
+    const result = addSomeday(draft.someday || [], { id, title, kind: $("somedayKind").value, wishDate: $("somedayWhen").value, costBand: $("somedayCost").value, memberId, now: new Date().toISOString() });
     if (result.error) error = result.error;
     else draft.someday = result.list;
   }, { note: `Someday: ${title}` });
@@ -1303,6 +1304,8 @@ $("somedayForm").addEventListener("submit", async (event) => {
   else {
     $("somedayInput").value = "";
     $("somedayKind").value = "";
+    $("somedayWhen").value = "";
+    $("somedayCost").value = "";
     showToast("Added to the bucket list.");
   }
 });
@@ -1310,7 +1313,7 @@ $("somedayForm").addEventListener("submit", async (event) => {
 $("somedayList").addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button || !somedayEnabled() || session.guest) return;
-  const { somedayVote, somedayDone, somedayArchive } = button.dataset;
+  const { somedayVote, somedayDone, somedayReopen, somedayArchive } = button.dataset;
   if (somedayVote) {
     await mutate((draft) => {
       draft.someday = toggleSomedayVote(draft.someday || [], somedayVote, memberId);
@@ -1319,6 +1322,10 @@ $("somedayList").addEventListener("click", async (event) => {
     await mutate((draft) => {
       draft.someday = markSomedayDone(draft.someday || [], somedayDone, new Date().toISOString());
     }, { note: "Someday done" });
+  } else if (somedayReopen) {
+    await mutate((draft) => {
+      draft.someday = reopenSomeday(draft.someday || [], somedayReopen);
+    }, { note: "Someday reopened" });
   } else if (somedayArchive) {
     let error = "";
     await mutate((draft) => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUCKET_KINDS, addSomeday, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
+import { BUCKET_KINDS, COST_BANDS, addSomeday, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
 import { flagOn, FLAGS } from "../lib/flags.js";
 
 const now = "2026-12-23T12:00:00.000Z";
@@ -74,7 +74,7 @@ test("guests see titles, notes and counts, never voter or adder ids", () => {
   let list = addSomeday([], { id: "s1", title: "Bake bread", note: "sourdough", memberId: "m1", now }).list;
   list = toggleSomedayVote(list, "s1", "m2");
   const view = guestSomedayView(list);
-  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "doneAt", "id", "kind", "note", "title", "voteCount"]);
+  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "costBand", "doneAt", "id", "kind", "note", "title", "voteCount", "wishDate"]);
   assert.equal(view[0].voteCount, 1);
   assert.equal(JSON.stringify(view).includes("m1"), false);
   assert.equal(JSON.stringify(view).includes("m2"), false);
@@ -112,4 +112,40 @@ test("an item can carry one of the bucket kinds; an unknown kind is dropped", ()
   assert.equal(ok.item.kind, "skill");
   const bad = normalizeSomeday([{ id: "s2", title: "Mystery", kind: "spaceship", addedBy: "m1", votes: [] }]);
   assert.equal(bad[0].kind, "");
+});
+
+test("an item can carry an optional wish date and cost band; bad values are dropped", () => {
+  const { item } = addSomeday([], { id: "s9", title: "Yosemite", wishDate: "2027-06-01", costBand: "$$", memberId: "m1", now });
+  assert.equal(item.wishDate, "2027-06-01");
+  assert.equal(item.costBand, "$$");
+  assert.deepEqual(COST_BANDS, ["$", "$$", "$$$", "$$$$"]);
+  const bad = normalizeSomeday([{ id: "s10", title: "Bad", wishDate: "June", costBand: "$$$$$", addedBy: "m1", votes: [] }]);
+  assert.equal(bad[0].wishDate, "");
+  assert.equal(bad[0].costBand, "");
+});
+
+test("reopening a done item clears its done mark; archived items can't be reopened", () => {
+  let list = addSomeday([], { id: "s1", title: "Sail", memberId: "m1", now }).list;
+  list = markSomedayDone(list, "s1", now);
+  assert.ok(list[0].doneAt);
+  list = reopenSomeday(list, "s1");
+  assert.equal(list[0].doneAt, "");
+  list = markSomedayDone(list, "s1", now);
+  list = archiveSomeday(list, "s1", { memberId: "m1", ownerId: "m1" }).list;
+  assert.equal(reopenSomeday(list, "s1")[0].doneAt, now);
+});
+
+test("ranking puts open items by votes first, then done items by most recent", () => {
+  let list = [];
+  list = addSomeday(list, { id: "a", title: "Alpha", memberId: "m1", now: "2026-01-01T00:00:00.000Z" }).list;
+  list = addSomeday(list, { id: "b", title: "Bravo", memberId: "m1", now: "2026-01-02T00:00:00.000Z" }).list;
+  list = addSomeday(list, { id: "c", title: "Charlie", memberId: "m1", now: "2026-01-03T00:00:00.000Z" }).list;
+  list = toggleSomedayVote(list, "c", "m1");
+  list = toggleSomedayVote(list, "c", "m2");
+  list = toggleSomedayVote(list, "b", "m1");
+  list = markSomedayDone(list, "a", "2026-02-01T00:00:00.000Z");
+  list = addSomeday(list, { id: "d", title: "Delta", memberId: "m1", now: "2026-01-04T00:00:00.000Z" }).list;
+  list = markSomedayDone(list, "d", "2026-03-01T00:00:00.000Z");
+  assert.deepEqual(rankSomeday(list).map((item) => item.id), ["c", "b", "d", "a"]);
+  assert.deepEqual(guestSomedayView(list).map((item) => item.id), ["c", "b", "d", "a"]);
 });

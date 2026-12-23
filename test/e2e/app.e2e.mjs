@@ -2812,3 +2812,37 @@ describe("bucket list for guests (invite link, no account)", () => {
     });
   }
 });
+
+describe("bucket list: wish date, cost, ranking and reopen", () => {
+  for (const [label, options] of [["phone", { phone: true }], ["desktop", {}]]) {
+    browserTest(`a member adds a dated, costed item, ranks it, and reopens a done one on a ${label}`, { signedIn: true, ...options }, async ({ page, go }) => {
+      await go("/");
+      await page.locator("#someday").waitFor({ state: "visible" });
+      const add = async (title, extra = {}) => {
+        await page.fill("#somedayInput", title);
+        if (extra.cost) await page.locator("#somedayCost").selectOption(extra.cost);
+        if (extra.when) await page.fill("#somedayWhen", extra.when);
+        await page.locator("#somedayForm button[type=submit]").click();
+        await page.locator("#somedayList li", { hasText: title }).waitFor();
+      };
+      await add("Yosemite", { cost: "$$", when: "2027-06-01" });
+      await add("Ramen crawl");
+      assert.match(await page.locator("#somedayList li", { hasText: "Yosemite" }).innerText(), /\$\$ · by 2027-06-01/);
+      // Vote for the ramen crawl: it should rise above Yosemite.
+      await page.locator("#somedayList li", { hasText: "Ramen crawl" }).locator("[data-someday-vote]").click();
+      await page.locator("#somedayList li", { hasText: "Ramen crawl" }).locator("[data-someday-vote]", { hasText: "Voted · 1" }).waitFor();
+      const order = async () => page.locator("#somedayList li strong").allInnerTexts();
+      assert.deepEqual((await order()).slice(0, 2), ["Ramen crawl", "Yosemite"]);
+      // Mark ramen done: it drops below the open items, then reopen puts it back.
+      await page.locator("#somedayList li", { hasText: "Ramen crawl" }).locator("[data-someday-done]").click();
+      await page.locator("#somedayList li.done", { hasText: "Ramen crawl" }).waitFor();
+      assert.deepEqual(await order(), ["Yosemite", "Ramen crawl"]);
+      await page.locator("#somedayList li", { hasText: "Ramen crawl" }).locator("[data-someday-reopen]").click();
+      await page.locator("#somedayList li.done").waitFor({ state: "detached" });
+      assert.deepEqual((await order()).slice(0, 1), ["Ramen crawl"]);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`);
+      await page.locator("#someday").screenshot({ path: `/tmp/unslop/bucket-list-slice-${label}.png` });
+    });
+  }
+});
