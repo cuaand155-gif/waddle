@@ -5,10 +5,10 @@ import { flagOn, FLAGS } from "../lib/flags.js";
 
 const now = "2026-12-23T12:00:00.000Z";
 
-test("the someday flag is off unless an override turns it on", () => {
-  assert.equal(FLAGS.someday, false);
-  assert.equal(flagOn("someday"), false);
-  assert.equal(flagOn("someday", { someday: true }), true);
+test("the someday flag is on; an override can turn it off, and only a real true or false counts", () => {
+  assert.equal(FLAGS.someday, true);
+  assert.equal(flagOn("someday"), true);
+  assert.equal(flagOn("someday", { someday: false }), false);
   assert.equal(flagOn("someday", { someday: "yes" }), false, "only a real true turns a flag on");
 });
 

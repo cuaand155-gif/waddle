@@ -2723,14 +2723,14 @@ describe("plans: the best time, and talking it over", () => {
 
 describe("someday (behind the someday flag)", () => {
   browserTest("someday: hidden while the flag is off", { signedIn: true }, async ({ page, go }) => {
+    await page.addInitScript(() => {
+      window.WADDLE_FLAG_OVERRIDES = { someday: false };
+    });
     await go("/");
     assert.equal(await page.locator("#someday").isHidden(), true, "the list is not shown with the flag off");
   });
 
-  browserTest("someday: with the flag on, a member adds, votes, marks done and archives an item", { signedIn: true }, async ({ page, go }) => {
-    await page.addInitScript(() => {
-      window.WADDLE_FLAG_OVERRIDES = { someday: true };
-    });
+  browserTest("someday: a member adds, votes, marks done and archives an item", { signedIn: true }, async ({ page, go }) => {
     await go("/");
     await page.locator("#someday").waitFor({ state: "visible" });
     await page.fill("#somedayInput", "Sky diving");
@@ -2744,4 +2744,71 @@ describe("someday (behind the someday flag)", () => {
     await page.locator("#somedayList li", { hasText: "Sky diving" }).waitFor({ state: "detached" });
     assert.match(await page.locator("#somedayList").innerText(), /Nothing yet/);
   });
+});
+
+describe("bucket list layout (on by default)", () => {
+  for (const [label, options] of [["phone", { phone: true }], ["desktop", {}]]) {
+    browserTest(`bucket list fits on a ${label} screen, and a long title wraps instead of overflowing`, { signedIn: true, ...options }, async ({ page, go }) => {
+      await go("/");
+      await page.locator("#someday").waitFor({ state: "visible" });
+      const long = "Learn to sail on the lake with a patient instructor who lets you steer the whole way home";
+      await page.fill("#somedayInput", long);
+      await page.locator("#somedayKind").selectOption("skill");
+      await page.locator("#somedayForm button[type=submit]").click();
+      await page.locator("#somedayList li", { hasText: "Learn to sail" }).waitFor();
+      const layout = await page.evaluate(() => {
+        const section = document.querySelector("#someday").getBoundingClientRect();
+        const item = document.querySelector("#somedayList li").getBoundingClientRect();
+        return { pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, sectionRight: section.right, itemRight: item.right, width: window.innerWidth };
+      });
+      assert.ok(layout.pageOverflow <= 0, `the page scrolls sideways by ${layout.pageOverflow}px`);
+      assert.ok(layout.itemRight <= layout.width + 0.5, "the list item stays inside the screen");
+      await page.locator("#someday").screenshot({ path: `/tmp/unslop/bucket-list-${label}.png` });
+    });
+  }
+});
+
+describe("bucket list for guests (invite link, no account)", () => {
+  const CODE = "BucketGuestCode0123456789";
+  const SLUG = "bucket-guest-0001";
+  const db = {
+    async seed(tables) {
+      const response = await fetch(`${state.dbBase}/__fake-db`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tables }) });
+      assert.ok(response.ok);
+    },
+  };
+
+  for (const [label, options] of [["phone", { phone: true }], ["desktop", {}]]) {
+    browserTest(`a guest on a ${label} sees the bucket list read-only`, { db: true, ...options }, async ({ page, go }) => {
+      const now = new Date().toISOString();
+      const state = {
+        name: "Book club",
+        privacy: "busy",
+        ownerId: ALEXI,
+        invite: { code: CODE, revoked: false, createdAt: now },
+        members: [{ id: "m_alexi", name: "Alexi", userId: ALEXI, email: "alexi@example.com", coverage: { from: now.slice(0, 10), to: now.slice(0, 10) } }],
+        someday: [
+          { id: "s1", title: "Sail on the lake", kind: "skill", note: "", addedBy: "m_alexi", addedAt: now, votes: ["m_alexi"] },
+          { id: "s2", title: "Hidden archived", kind: "book", addedBy: "m_alexi", addedAt: now, votes: [], archived: true },
+        ],
+      };
+      await db.seed({ workspaces: [{ slug: SLUG, state, updated_at: now }] });
+      await go(`/?w=${SLUG}&i=${CODE}`);
+      await page.locator("#guestJoinForm").waitFor();
+      await page.fill("#guestName", "Casey");
+      await page.locator("#guestJoinForm button[type=submit]").click();
+      await page.locator("#guestBanner").waitFor();
+      await page.waitForFunction(() => document.querySelector("#signInGate").hidden);
+      await page.locator("#someday").waitFor({ state: "visible" });
+      const list = await page.locator("#somedayList").innerText();
+      assert.match(list, /Sail on the lake/, "the guest sees the item");
+      assert.match(list, /Skill to learn/, "the guest sees its kind");
+      assert.doesNotMatch(list, /Hidden archived/, "archived items stay hidden from guests");
+      assert.equal(await page.locator("#somedayList [data-someday-vote]").count(), 0, "a guest can't vote");
+      assert.equal(await page.locator("#somedayList [data-someday-done]").count(), 0, "a guest can't mark done");
+      assert.equal(await page.locator("#somedayForm").isHidden(), true, "a guest can't add an item");
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 0, `the page scrolls sideways by ${overflow}px`);
+    });
+  }
 });

@@ -775,13 +775,17 @@ section.free-now::-webkit-scrollbar{display:none}
 #friendsPanel input,#friendsPanel select,#friendsPanel textarea{font:inherit}
 
 /* Someday bucket list (behind the someday flag). */
-.someday-form{display:flex;gap:8px;margin:12px 0}
-.someday-form .text-input{flex:1;min-width:0}
+.someday-form{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.someday-form .text-input{flex:1 1 100%;min-width:0}
+.someday-form select{flex:1 1 0;min-width:0}
+.someday-form button{flex:0 0 auto}
+@media (max-width:560px){.someday-form button{flex:1 1 100%}}
 .someday-list{list-style:none;margin:0;padding:0}
-.someday-item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.someday-item{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.someday-item > div:first-child{flex:1 1 200px;min-width:0}
 .someday-item strong{display:block;overflow-wrap:anywhere}
 .someday-item small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .someday-item.done strong{text-decoration:line-through;color:var(--muted)}
-.someday-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.someday-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:100%}
 .someday-actions button{padding:6px 10px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow);color:var(--ink)}
 .someday-actions button[aria-pressed="true"]{background:var(--lavender);color:var(--purple-dark)}
