@@ -84,6 +84,8 @@ import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
 import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
+import { readWatchNightText, watchNightPreview } from "./lib/watch-night.js";
+import { planFromWatchNight } from "./lib/watch-night-plan.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
@@ -3811,6 +3813,37 @@ provide("pickPlace", async (id) => {
     name = next.location;
   });
   showToast(id ? `Picked ${name}.` : "Place cleared.");
+});
+
+// Closing Credits movie night (lib/watch-night.js): shown first; the plan is added only on Add.
+let pendingNight = null;
+$("watchNightButton").addEventListener("click", () => {
+  pendingNight = null;
+  $("watchNightFile").value = "";
+  $("watchNightPreviewText").textContent = "";
+  $("watchNightAdd").disabled = true;
+  openDialog($("watchNightDialog"));
+});
+$("watchNightFile").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const result = file.size > 16 * 1024 ? { ok: false, error: "the file is too large" } : readWatchNightText(await file.text());
+  pendingNight = result.ok ? result.night : null;
+  $("watchNightPreviewText").textContent = result.ok ? watchNightPreview(result.night).join(" · ") : `That file can't be used: ${result.error}.`;
+  $("watchNightAdd").disabled = !result.ok;
+});
+$("watchNightAdd").addEventListener("click", async () => {
+  if (!pendingNight || session.guest) return;
+  const id = createId("plan");
+  const plan = planFromWatchNight(pendingNight, { id, memberId, audience: session.state.name, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: new Date() });
+  pendingNight = null;
+  if (!plan) return showToast("That night has no valid date.");
+  ui.planId = id;
+  const saved = await mutate((draft) => {
+    draft.plans = [...(draft.plans || []), plan];
+  });
+  $("watchNightDialog").close();
+  showToast(planIn(session.state, id) ? "Movie night added. Vote on a film." : "Could not save that night.");
 });
 
 provide("voteTime", async (key) => {

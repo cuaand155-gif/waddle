@@ -303,6 +303,27 @@ describe("group view", () => {
     assert.match(await page.locator("#peopleGrid").innerText(), /\S/);
   });
 
+  browserTest("movie night: a Closing Credits file is shown first, and only Add makes the plan", {}, async ({ page, go }) => {
+    await go("/");
+    const night = { app: "Closing Credits", format: "matinee.watch-night", version: 1, screening: { date: "2026-12-31", time: "19:30" }, ideas: [{ name: "Alien", year: 1979, votes: 3 }, { name: "Heat" }] };
+    await page.click("#watchNightButton");
+    assert.ok(await page.locator("#watchNightDialog[open]").count(), "the import dialog opens");
+    await page.setInputFiles("#watchNightFile", { name: "night.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(night)) });
+    assert.match(await page.locator("#watchNightPreviewText").innerText(), /Alien \(1979\): 3 votes/);
+    assert.equal(await page.locator("#watchNightAdd").isDisabled(), false);
+    await page.click("#watchNightAdd");
+    await page.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("Movie night added"));
+    assert.match(await page.locator("#tentativePlanSection").innerText(), /Movie night/);
+  });
+
+  browserTest("movie night: a file that is not a Closing Credits night is refused and Add stays off", {}, async ({ page, go }) => {
+    await go("/");
+    await page.click("#watchNightButton");
+    await page.setInputFiles("#watchNightFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"format":"tablemate-winner","v":1}') });
+    assert.match(await page.locator("#watchNightPreviewText").innerText(), /can't be used/);
+    assert.equal(await page.locator("#watchNightAdd").isDisabled(), true);
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();
