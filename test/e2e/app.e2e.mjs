@@ -1519,6 +1519,41 @@ describe("plans", () => {
     await page.waitForFunction(() => document.querySelector("#addToGoogle").textContent === "Google Calendar" && document.querySelector("#downloadIcs").textContent === "Apple / Outlook");
   });
 
+  browserTest("look picker: each look shows a small preview in its own colours, and the chosen one has a check", { style: "" }, async ({ page, go }) => {
+    await go("/");
+    await page.locator("#settingsButton").click();
+    await page.locator("#stylePicker").scrollIntoViewIfNeeded();
+    assert.equal(await page.locator("#stylePicker .look-preview").count(), 4, "one preview per look");
+    const bg = (look) => page.$eval(`#stylePicker [data-look="${look}"]`, (el) => getComputedStyle(el).backgroundColor);
+    const brightness = (rgb) => {
+      const [r, g, b] = rgb.match(/\d+/g).map(Number);
+      return (r + g + b) / 3;
+    };
+    assert.ok(brightness(await bg("night-out")) < 60, "Night Out previews dark");
+    assert.ok(brightness(await bg("ice-clear")) > 200, "Ice Clear previews light");
+    assert.equal(await page.locator('#stylePicker [data-style="pebble-pop"]').getAttribute("aria-checked"), "true");
+    const check = await page.$eval('#stylePicker [data-style="pebble-pop"]', (el) => getComputedStyle(el, "::after").content);
+    assert.ok(check.includes("\u2713") || check.includes("✓"), `chosen look has a check: ${check}`);
+    await page.locator('#stylePicker [data-style="night-out"]').click();
+    await page.waitForFunction(() => document.querySelector('#stylePicker [data-style="night-out"]').getAttribute("aria-checked") === "true");
+    await page.waitForTimeout(600);
+    await page.locator("#stylePicker").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/look-picker-desktop.png` });
+  });
+
+  browserTest("look picker on a phone: all four looks visible, each at least 44px to tap", { style: "", phone: true }, async ({ page, go }) => {
+    await go("/");
+    await page.locator("#mobileMenu").click();
+    await page.locator("#settingsButton").click();
+    await page.locator("#stylePicker").scrollIntoViewIfNeeded();
+    const options = page.locator("#stylePicker .style-option");
+    assert.equal(await options.count(), 4);
+    for (let index = 0; index < 4; index += 1) {
+      const box = await options.nth(index).boundingBox();
+      assert.ok(box && box.height >= 44, `look ${index + 1} is ${box?.height}px tall`);
+    }
+    await page.locator("#stylePicker").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/look-picker-phone.png` });
+  });
+
   browserTest("not before / not after: hours hidden from this group's free times, kept on this device", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("#nextWeek").click();
