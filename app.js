@@ -934,13 +934,19 @@ function renderGrid() {
   }
 
   let anyTimes = false;
+  // Group view: neighbouring hours with the same count (and state) read as one block.
+  // Only the look changes; every cell stays, so taps and painting still work per hour.
+  const lastKey = [];
   for (const slot of slots) {
     cells.push(`<div class="time-label">${slot.showLabel ? formatHour(slot.hour) : ""}</div>`);
-    for (const day of days) {
+    for (const [dayIndex, day] of days.entries()) {
       const cell = isMineView ? classifySlot(mine ? [mine] : [], day.date, slot.hour) : classifySlot(session.state.members, day.date, slot.hour);
       // Nobody has said anything about this hour yet: that isn't "busy".
       if (cell.shared > 0) anyTimes = true;
-      const className = isMineView ? mineSlotClass(cell, mine) : cell.shared === 0 ? "no-times" : cell.state;
+      const key = !isMineView && cell.shared > 0 ? `${cell.state}|${cell.free.length}/${cell.shared}` : null;
+      const continues = key !== null && lastKey[dayIndex] === key;
+      lastKey[dayIndex] = key;
+      const className = (isMineView ? mineSlotClass(cell, mine) : cell.shared === 0 ? "no-times" : cell.state) + (continues ? " run-cont" : "");
       const selected = ui.selectedSlot && ui.selectedSlot.iso === day.iso && ui.selectedSlot.hour === slot.hour;
       const inWindow = highlight && cell.start >= highlight.start && cell.start < highlight.end;
       const windowEdge = inWindow
@@ -951,7 +957,7 @@ function renderGrid() {
           ` data-iso="${day.iso}" data-hour="${slot.hour}"` +
           ` aria-label="${escapeAttribute(slotLabel(day, slot, cell, isMineView))}">` +
           // Group view: the count is text, so the grid reads without colour.
-          (!isMineView && cell.shared > 0 ? `<span class="slot-count">${cell.free.length}/${cell.shared}</span>` : "") +
+          (!isMineView && cell.shared > 0 && !continues ? `<span class="slot-count">${cell.free.length}/${cell.shared}</span>` : "") +
           `</div>`
       );
     }
@@ -1445,6 +1451,18 @@ function placesModel(plan, byId) {
   };
 }
 
+/** One line under the plan's lead: the next step and who still has to answer. */
+function planStatusLine(plan, chosen) {
+  if (chosen) return "Next step: answer below, Going or Can't make it.";
+  const others = session.state.members.filter((member) => !member.pending && member.id !== plan.createdBy);
+  if (!others.length) return "Next step: tap the heart on times that work.";
+  const waiting = membersWithoutVote(session.state, plan);
+  if (!waiting.length) return `Next step: pick the best time. Everyone has voted (${others.length} of ${others.length}).`;
+  const names = waiting.slice(0, 3).map((member) => member.name).join(", ");
+  const more = waiting.length > 3 ? ` and ${waiting.length - 3} more` : "";
+  return `Next step: tap the heart on times that work. ${others.length - waiting.length} of ${others.length} have voted. Waiting on ${names}${more}.`;
+}
+
 function planCardModel(plan) {
   const scope = planScopeLabel(plan);
   const occurrence = nextOccurrence(plan);
@@ -1470,6 +1488,8 @@ function planCardModel(plan) {
     eyebrow: chosen ? "IT'S A PLAN" : "TENTATIVE: NO DATE YET",
     heading: chosen ? "See you there" : "It's on. When works?",
     lead: chosen ? "The time is picked. Let everyone know if you're in." : "The plan is set; the date isn't. Vote on a time, or suggest one.",
+    // Next step and who has answered, in words, so the card says it without opening anything.
+    status: planStatusLine(plan, chosen),
     // No date yet: the times to vote on open from "Vote on a time"; "Suggest a time" adds one.
     voteOpen: Boolean(ui.voteOpen),
     nudge: nudgeModel(plan),

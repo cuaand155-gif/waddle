@@ -350,12 +350,23 @@ describe("group view", () => {
     const slots = page.locator("#calendarGrid .slot:not(.mine-busy)");
     // The grid sits below the group's controls, so scroll the cells into view before painting.
     await slots.nth(0).scrollIntoViewIfNeeded();
-    const first = await slots.nth(0).boundingBox();
+    // html scrolls smoothly, so a box read mid-scroll points at the wrong cell: wait until it stops moving.
+    const settledBox = async (locator) => {
+      let box = await locator.boundingBox();
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(50);
+        const next = await locator.boundingBox();
+        if (next && box && next.x === box.x && next.y === box.y) return next;
+        box = next;
+      }
+      return box;
+    };
+    const first = await settledBox(slots.nth(0));
     // Paint down one column: the same day, three hours.
     const iso = await slots.nth(0).getAttribute("data-iso");
     const column = page.locator(`#calendarGrid .slot[data-iso="${iso}"]:not(.mine-busy)`);
     await column.nth(2).scrollIntoViewIfNeeded();
-    const last = await column.nth(2).boundingBox();
+    const last = await settledBox(column.nth(2));
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 8 });

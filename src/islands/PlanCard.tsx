@@ -48,6 +48,7 @@ function Card({ card }: { card: PlanCardModel }) {
           <p className="eyebrow" id="tentativeEyebrow">{card.eyebrow}</p>
           <h2 id="tentativeHeading">{card.heading}</h2>
           <p id="tentativeLead">{card.lead}</p>
+          <p className="plan-status" id="planStatus">{card.status}</p>
         </div>
         <div className="heading-actions">
           <button
