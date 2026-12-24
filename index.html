@@ -148,6 +148,9 @@
             <div id="planTabsRoot"></div>
             <div id="planCardRoot"></div>
             <div id="foodRoot"></div>
+            <div class="tablemate-pick-row" id="tablematePickRow" hidden>
+              <button class="outline-button small" id="tablematePickButton" type="button">Paste a Tablemate pick</button>
+            </div>
             <div id="billRoot"></div>
           </section>
 
@@ -408,6 +411,17 @@
       </form>
     </dialog>
 
+    <dialog id="tablematePickDialog">
+      <div class="dialog-header"><div><p class="eyebrow">TABLEMATE</p><h2>Use the group's pick?</h2></div><button type="button" class="close-dialog" commandfor="tablematePickDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="dialog-copy">Paste the pick Tablemate sent. It only becomes this plan's place after you accept. No time or RSVP changes.</p>
+      <label class="field-label" for="tablematePickText">Pick from Tablemate</label>
+      <textarea class="text-input" id="tablematePickText" rows="4" maxlength="4096" placeholder='{"format":"tablemate-winner","v":1,...}'></textarea>
+      <p class="form-hint" id="tablematePickPreview" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="outline-button" type="button" id="tablematePickRead">Check it</button>
+        <button class="primary-button" type="button" id="tablematePickAccept" disabled>Accept as the plan's place</button>
+      </div>
+    </dialog>
     <dialog id="peopleDialog">
       <div class="dialog-header"><div><p class="eyebrow">YOUR CIRCLE</p><h2>Friends and groups</h2></div><button type="button" class="close-dialog" commandfor="peopleDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Share the link so friends can add their own times, or add a placeholder for someone you’ll chase later.</p>
