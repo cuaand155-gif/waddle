@@ -861,3 +861,10 @@ dialog .inline-note{margin-top:12px}
   font-weight: 400;
   color: var(--muted, #6b6b6b);
 }
+
+/* A note on a plan that someone left: why the votes moved. */
+.left-note {
+  font-size: 13px;
+  color: var(--muted, #6b6b6b);
+  margin: 4px 0 0;
+}

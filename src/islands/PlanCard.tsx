@@ -86,6 +86,7 @@ function Card({ card }: { card: PlanCardModel }) {
           <span className="tentative-label" id="tentativeLabel">{card.label}</span>
           <h3 id="tentativeTitle">{card.title}</h3>
           <p id="tentativeTiming">{card.timing}</p>
+          {card.leftNote ? <p className="left-note" id="tentativeLeftNote">{card.leftNote}</p> : null}
           <BestTime card={card} />
           <TimeVoting
             card={card}
