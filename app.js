@@ -403,11 +403,14 @@ function hoursLimitControl(key) {
   };
   const before = Array.from({ length: 12 }, (_, index) => index + 1);
   const after = Array.from({ length: 12 }, (_, index) => index + 12);
-  return `<div class="hours-limit" data-hours-key="${escapeHtml(key)}">
-    <label>Not before <select data-hours-limit="before"><option value="">Off</option>${before.map((hour) => option(hour, limit.before)).join("")}</select></label>
-    <label>Not after <select data-hours-limit="after"><option value="">Off</option>${after.map((hour) => option(hour, limit.after)).join("")}</select></label>
-    <p class="form-hint">Only this screen, on this device. Your calendar and what others see don't change. For every screen, use Always busy in Settings.</p>
-  </div>`;
+  return `<section class="hours-limit" data-hours-key="${escapeHtml(key)}" aria-label="Hide hours on this screen">
+    <p class="hours-limit-title">Hide hours on this screen</p>
+    <div class="hours-limit-fields">
+      <label class="hours-limit-field"><span>Not before</span><select class="text-input" data-hours-limit="before"><option value="">Off</option>${before.map((hour) => option(hour, limit.before)).join("")}</select></label>
+      <label class="hours-limit-field"><span>Not after</span><select class="text-input" data-hours-limit="after"><option value="">Off</option>${after.map((hour) => option(hour, limit.after)).join("")}</select></label>
+    </div>
+    <p class="hours-limit-note">Only this screen, on this device. Your calendar and what others see don't change. For every screen, use Always busy in Settings.</p>
+  </section>`;
 }
 
 document.addEventListener("change", (event) => {

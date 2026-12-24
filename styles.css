@@ -792,7 +792,10 @@ section.free-now::-webkit-scrollbar{display:none}
 .saved-person button[data-member-role]{font-size:11px;font-weight:700;color:var(--purple);padding:0 4px;white-space:nowrap}.saved-person button[data-member-role]:hover{color:var(--purple);text-decoration:underline}
 
 /* "Not before" / "Not after" pickers on a free-times screen */
-.hours-limit { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 8px 0 12px; font-size: 14px; }
-.hours-limit select { font: inherit; }
-.hours-limit .form-hint { flex-basis: 100%; margin: 0; }
+.hours-limit { margin: 10px 0 14px; padding: 12px 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.hours-limit-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+.hours-limit-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.hours-limit-field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--purple); }
+.hours-limit-field select { min-height: 44px; font: inherit; font-size: 15px; color: var(--ink); }
+.hours-limit-note { margin: 8px 0 0; font-size: 12px; color: var(--purple); }
 .someday-evidence{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;width:100%}.someday-evidence .text-input{flex:1 1 180px;font-size:12px}.someday-evidence-text{display:block;margin-top:4px;color:var(--purple)}

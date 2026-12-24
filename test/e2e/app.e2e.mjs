@@ -348,10 +348,13 @@ describe("group view", () => {
     await page.waitForFunction(() => document.querySelector("#mineViewTab")?.getAttribute("aria-selected") === "true");
     const busyBefore = await page.locator("#calendarGrid .slot.mine-busy").count();
     const slots = page.locator("#calendarGrid .slot:not(.mine-busy)");
+    // The grid sits below the group's controls, so scroll the cells into view before painting.
+    await slots.nth(0).scrollIntoViewIfNeeded();
     const first = await slots.nth(0).boundingBox();
     // Paint down one column: the same day, three hours.
     const iso = await slots.nth(0).getAttribute("data-iso");
     const column = page.locator(`#calendarGrid .slot[data-iso="${iso}"]:not(.mine-busy)`);
+    await column.nth(2).scrollIntoViewIfNeeded();
     const last = await column.nth(2).boundingBox();
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
     await page.mouse.down();
@@ -1502,6 +1505,15 @@ describe("plans", () => {
     await page.selectOption("#groupHoursLimit select[data-hours-limit=before]", "");
     await page.waitForFunction(() => document.querySelector("#groupHoursLimit select[data-hours-limit=before]")?.value === "");
     assert.deepEqual(await times(), before);
+  });
+
+  browserTest("hours picker on a phone: labels and selects stay readable and tappable", { phone: true }, async ({ page, go }) => {
+    await go("/");
+    await page.locator("#nextWeek").click();
+    await page.waitForTimeout(3500); // let the demo-group notice clear before the picture
+    const box = await page.locator("#groupHoursLimit select[data-hours-limit=before]").boundingBox();
+    assert.ok(box && box.height >= 44, `select is ${box?.height}px tall, need 44px to tap`);
+    await page.locator("#groupHoursLimit").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/hours-limit-group-phone.png` });
   });
 
   browserTest("best-time cards: pick one, see its window, and plan something right there", {}, async ({ page, go }) => {
