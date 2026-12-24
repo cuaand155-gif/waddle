@@ -350,17 +350,53 @@ describe("group view", () => {
     const slots = page.locator("#calendarGrid .slot:not(.mine-busy)");
     // The grid sits below the group's controls, so scroll the cells into view before painting.
     await slots.nth(0).scrollIntoViewIfNeeded();
-    const first = await slots.nth(0).boundingBox();
+    // html scrolls smoothly, so a box read mid-scroll points at the wrong cell: wait until it stops moving.
+    const settledBox = async (locator) => {
+      let box = await locator.boundingBox();
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(50);
+        const next = await locator.boundingBox();
+        if (next && box && next.x === box.x && next.y === box.y) return next;
+        box = next;
+      }
+      return box;
+    };
+    const first = await settledBox(slots.nth(0));
     // Paint down one column: the same day, three hours.
     const iso = await slots.nth(0).getAttribute("data-iso");
     const column = page.locator(`#calendarGrid .slot[data-iso="${iso}"]:not(.mine-busy)`);
     await column.nth(2).scrollIntoViewIfNeeded();
-    const last = await column.nth(2).boundingBox();
+    const last = await settledBox(column.nth(2));
+    // Only drag when the two start points really are the cells we mean: the page can still move a little
+    // (the grid redraws after the first load), and a drag that starts on the wrong cell paints the wrong hours.
+    const hitsCell = (box, locator) => page.evaluate(([x, y, iso, hour]) => {
+      const el = document.elementFromPoint(x, y)?.closest(".slot");
+      return Boolean(el && el.dataset.iso === iso && el.dataset.hour === String(hour));
+    }, [box.x + box.width / 2, box.y + box.height / 2, locator.iso, locator.hour]);
+    const startCell = { iso, hour: Number(await slots.nth(0).getAttribute("data-hour")) };
+    const endCell = { iso, hour: Number(await column.nth(2).getAttribute("data-hour")) };
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if ((await hitsCell(first, startCell)) && (await hitsCell(last, endCell))) break;
+      await page.waitForTimeout(100);
+      await slots.nth(0).scrollIntoViewIfNeeded();
+      await column.nth(2).scrollIntoViewIfNeeded();
+      Object.assign(first, await settledBox(slots.nth(0)));
+      Object.assign(last, await settledBox(column.nth(2)));
+    }
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 8 });
     await page.mouse.up();
-    await page.waitForFunction((before) => document.querySelectorAll("#calendarGrid .slot.mine-busy").length >= before + 3, busyBefore);
+    try {
+      await page.waitForFunction((before) => document.querySelectorAll("#calendarGrid .slot.mine-busy").length >= before + 3, busyBefore, { timeout: 8000 });
+    } catch (error) {
+      const diag = await page.evaluate(([x1, y1, x2, y2]) => {
+        const at = (x, y) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${el.className}` : "none"; };
+        return { start: at(x1, y1), end: at(x2, y2), busy: document.querySelectorAll("#calendarGrid .slot.mine-busy").length, view: document.querySelector("#mineViewTab")?.getAttribute("aria-selected"), toast: document.querySelector(".toast.show")?.textContent || "", dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id), scrollY: window.scrollY };
+      }, [first.x + first.width / 2, first.y + first.height / 2, last.x + last.width / 2, last.y + last.height / 2]);
+      console.log("DIAG", JSON.stringify({ first, last, diag }));
+      throw error;
+    }
     const busyAfter = await page.locator("#calendarGrid .slot.mine-busy").count();
     assert.ok(busyAfter >= busyBefore + 3, `painted ${busyAfter - busyBefore} hours`);
   });
