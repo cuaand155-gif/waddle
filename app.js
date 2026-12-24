@@ -84,6 +84,7 @@ import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
 import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
+import { readConstellationsText, previewConstellationsImport } from "./lib/constellations-import.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
@@ -3811,6 +3812,26 @@ provide("pickPlace", async (id) => {
     name = next.location;
   });
   showToast(id ? `Picked ${name}.` : "Place cleared.");
+});
+
+// Constellations file (lib/constellations-import.js): preview only. Matching busy times to groups is not built yet.
+$("constellationsButton").addEventListener("click", () => {
+  $("constellationsFile").value = "";
+  $("constellationsPreviewText").textContent = "";
+  openDialog($("constellationsDialog"));
+});
+$("constellationsFile").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const result = readConstellationsText(await file.text());
+  if (!result.ok) {
+    $("constellationsPreviewText").textContent = `That file can't be used: ${result.error}.`;
+    return;
+  }
+  const summary = previewConstellationsImport(result);
+  const people = `${summary.people} ${summary.people === 1 ? "person" : "people"}`;
+  const blocks = `${summary.blocks} busy ${summary.blocks === 1 ? "block" : "blocks"}`;
+  $("constellationsPreviewText").textContent = `${people}, ${blocks}, times in ${summary.timeZone}. Nothing has been added.`;
 });
 
 provide("voteTime", async (key) => {

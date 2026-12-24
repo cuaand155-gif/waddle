@@ -303,6 +303,21 @@ describe("group view", () => {
     assert.match(await page.locator("#peopleGrid").innerText(), /\S/);
   });
 
+  browserTest("Constellations file: the preview counts people and busy blocks, and adds nothing", {}, async ({ page, go }) => {
+    await go("/");
+    const file = { app: "constellations", version: 1, exportedAt: "2026-12-24T00:00:00.000Z", timeZone: "America/Toronto", people: [{ ref: "a1", busy: [{ start: "2026-12-26T14:00:00.000Z", end: "2026-12-26T15:00:00.000Z" }] }] };
+    await page.click("#constellationsButton");
+    await page.setInputFiles("#constellationsFile", { name: "export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+    assert.match(await page.locator("#constellationsPreviewText").innerText(), /1 person, 1 busy block, times in America\/Toronto\. Nothing has been added\./);
+  });
+
+  browserTest("Constellations file: a file with the wrong app name is refused", {}, async ({ page, go }) => {
+    await go("/");
+    await page.click("#constellationsButton");
+    await page.setInputFiles("#constellationsFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"app":"other","version":1}') });
+    assert.match(await page.locator("#constellationsPreviewText").innerText(), /can't be used/);
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();
