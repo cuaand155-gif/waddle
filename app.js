@@ -299,6 +299,12 @@ const noteDemoMode = () => {
 };
 
 const toastElement = $("toast");
+// A tap closes the message at once (it also closes itself after a few seconds).
+toastElement.addEventListener("click", () => {
+  window.clearTimeout(showToast.timer);
+  toastElement.classList.remove("show");
+  if (toastElement.matches?.(":popover-open")) toastElement.hidePopover();
+});
 const showToast = (message) => {
   // The toast is a popover: showing it again puts it in the top layer above any open dialog.
   if (toastElement.showPopover) {
