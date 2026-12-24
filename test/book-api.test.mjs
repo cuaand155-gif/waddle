@@ -135,3 +135,22 @@ test("database failures never crash the function", async (t) => {
   assert.equal(result.status, 502);
   assert.ok(!JSON.stringify(result.body).includes("example.supabase.co"));
 });
+
+test("when a calendar link fails, no times are offered and the booker is told why", async (t) => {
+  withDb(t);
+  fakeDb(t, { page: { ...PAGE, ics_urls: ["https://calendar.example.com/owner.ics"] } });
+  const result = await call({ query: { handle: "alexi-7fq2x" } });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.slots, []);
+  assert.equal(result.body.unavailable, true);
+  assert.equal(result.body.message, "Times can't be shown right now. Please try again later.");
+  assert.ok(!JSON.stringify(result.body).includes("calendar.example.com"));
+});
+
+test("booking while a calendar link is failing is refused with the same message", async (t) => {
+  withDb(t);
+  fakeDb(t, { page: { ...PAGE, ics_urls: ["https://calendar.example.com/owner.ics"] } });
+  const result = await call({ method: "POST", body: { action: "book", handle: "alexi-7fq2x", start: "2030-01-02T10:00:00.000Z", name: "Sam", email: "sam@x.co" } });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.unavailable, true);
+});

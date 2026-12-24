@@ -101,6 +101,7 @@ async function loadSlots() {
   if (!handle) return message("This link is incomplete.", "Ask the person who sent it for their full booking link.");
   const result = await api({ url: `/api/book?handle=${encodeURIComponent(handle)}` });
   if (!result.ok) return message("We couldn't open this booking page.", result.body.error || "Try again in a moment.");
+  if (result.body.unavailable) return message("Times can't be shown right now.", result.body.message || "Please try again later.");
   state.page = result.body.page;
   state.slots = result.body.slots || [];
   renderPage();
