@@ -45,6 +45,7 @@ import { completedTogether, mergeMemberRsvp, recordHangouts } from "./lib/hangou
 import { buildPlanIcs, googleCalendarUrl, planUid } from "./lib/calendar-export.js";
 import { forgetGroup, isPairSlug, mergeGroups, newGroupSlug, pairSlug, rememberGroup, renameGroup } from "./lib/groups.js";
 import { dueForSync, sameBusy } from "./lib/sync.js";
+import { calendarCheckFor, calendarCheckLabel, isNotConnected } from "./lib/calendar-health.js";
 import { IDEA_PHOTO_HEIGHT, IDEA_PHOTO_MAX_LENGTH, IDEA_PHOTO_WIDTH, coverCrop, isSafeImageDataUrl, squareCrop } from "./lib/avatar.js";
 import { PALETTES, normalizePalette } from "./lib/palettes.js";
 import {
@@ -2355,26 +2356,63 @@ async function republishToGroup() {
   for (const kind of kinds) await publishKindToGroup(kind, range, { quiet: true });
 }
 
+/** Remembers how a saved ICS link went, and shares "not connected" with the group if it stopped. */
+function noteIcsSync(url, ok, problem = "") {
+  const source = calendarSources.find((entry) => entry.type === "ics" && entry.url === url);
+  if (source) {
+    const now = new Date().toISOString();
+    if (ok) source.syncedAt = now;
+    else {
+      source.failedAt = now;
+      source.problem = problem;
+    }
+    saveSources();
+  }
+  publishCalendarCheck();
+}
+
+/** Writes this person's calendar check onto their row, only when it changed. */
+async function publishCalendarCheck() {
+  const mine = me();
+  if (!mine || session.guest) return;
+  const next = calendarCheckFor(calendarSources);
+  if (JSON.stringify(mine.calendarCheck || null) === JSON.stringify(next)) return;
+  await mutate((draft) => {
+    const member = draft.members.find((entry) => entry.id === memberId);
+    if (!member) return;
+    if (next) member.calendarCheck = next;
+    else delete member.calendarCheck;
+  });
+}
+
 async function importIcs(url, { silent = false, quiet = false } = {}) {
   const range = syncRange();
-  const response = await fetch("/api/calendar", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      url,
-      from: range.from.toISOString(),
-      to: range.to.toISOString(),
-      // Names come back to this browser only; what the group and friends
-      // see is filtered before anything is saved.
-      details: true,
-    }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (!silent) showToast(payload.error || "Could not read that calendar link.");
+  let response;
+  try {
+    response = await fetch("/api/calendar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url,
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        // Names come back to this browser only; what the group and friends
+        // see is filtered before anything is saved.
+        details: true,
+      }),
+    });
+  } catch {
+    response = null;
+  }
+  const payload = response ? await response.json().catch(() => ({})) : {};
+  if (!response?.ok) {
+    const problem = payload.error || "Could not reach that calendar link.";
+    noteIcsSync(url, false, problem);
+    if (!silent) showToast(problem);
     return null;
   }
   const { count, changed } = await storeImportedBlocks(payload.blocks || [], `ics:${url}`, range, { quiet });
+  noteIcsSync(url, true);
   if (!silent) showToast(count ? `Imported ${count} busy block${count === 1 ? "" : "s"}.` : "That calendar has no events in the next four weeks.");
   importIcs.lastChanged = changed;
   return count;
@@ -2385,7 +2423,14 @@ function noteGoogleSync(ok, problem = "") {
   const health = readJson(STORAGE.googleHealth, {});
   const now = new Date().toISOString();
   writeJson(STORAGE.googleHealth, ok ? { okAt: now } : { ...health, failedAt: now, problem });
+  const source = calendarSources.find((entry) => entry.type === "google");
+  if (source && !ok) {
+    source.failedAt = now;
+    source.problem = problem;
+    saveSources();
+  }
   renderGoogleState();
+  publishCalendarCheck();
 }
 
 async function syncGoogle({ silent = false, quiet = false } = {}) {
@@ -2437,6 +2482,7 @@ async function syncGoogle({ silent = false, quiet = false } = {}) {
       }
       // The browser token ran out but the server can still renew: try once more that way.
       if (token && googleServer.connected) return syncGoogle({ silent, quiet });
+      noteGoogleSync(false, "Google stopped sharing your calendar. Tap Connect again.");
       return null;
     }
     if (!response.ok) throw new Error(String(response.status));
@@ -2466,6 +2512,7 @@ async function syncGoogle({ silent = false, quiet = false } = {}) {
     source.syncedAt = new Date().toISOString();
     source.blocks = count;
     saveSources();
+    publishCalendarCheck();
   }
   if (!silent) showToast(count ? `Google Calendar synced: ${count} busy block${count === 1 ? "" : "s"}.` : "No Google events in the next four weeks.");
   return count;
@@ -2525,6 +2572,7 @@ async function autoSyncCalendars() {
       if (count !== null) changed = changed || syncGoogle.lastChanged;
     }
     saveSources();
+    await publishCalendarCheck();
     if (changed) showToast("Your calendar was refreshed.");
   } finally {
     autoSyncRunning = false;
@@ -5790,7 +5838,7 @@ function renderGroupCalendar() {
   const rows = session.state.members
     .map((member) => {
       const isYou = member.id === memberId;
-      const person = `<div class="gc-person${isYou ? " is-you" : ""}" role="rowheader"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="gc-name">${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? " <em>(you)</em>" : ""}</span></div>`;
+      const person = `<div class="gc-person${isYou ? " is-you" : ""}" role="rowheader"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="gc-name">${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? " <em>(you)</em>" : ""}${isNotConnected(member) ? `<small class="gc-calendar-off">${escapeHtml(calendarCheckLabel(member.calendarCheck))}</small>` : ""}</span></div>`;
       const cells = week
         .map((day) => {
           const today = day.isToday ? " today" : "";
@@ -5798,6 +5846,8 @@ function renderGroupCalendar() {
           if (!isYou && member.sharesSchedule === false) {
             return `<div class="gc-cell${today}" role="gridcell"><span class="gc-muted gc-private">${svgIcon("lock")} Private</span></div>`;
           }
+          // Never "Free" while the calendar is not connected.
+          if (isNotConnected(member)) return `<div class="gc-cell${today}" role="gridcell"><span class="gc-muted">Unknown</span></div>`;
           const events = memberDayEvents(member, day.date);
           if (!events) return `<div class="gc-cell${today}" role="gridcell"><span class="gc-muted">No times yet</span></div>`;
           if (!events.length) return `<div class="gc-cell${today}" role="gridcell"><span class="gc-free">Free</span></div>`;
