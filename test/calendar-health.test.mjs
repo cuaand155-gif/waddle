@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calendarCheckFor, calendarCheckLabel, normalizeCalendarCheck, isNotConnected } from "../lib/calendar-health.js";
+import { calendarCheckFor, calendarCheckLabel, calendarCheckDetail, normalizeCalendarCheck, isNotConnected } from "../lib/calendar-health.js";
 import { busyBlocksFor, normalizeWorkspaceState, whoIsFree } from "../lib/planner.js";
 import { guestView } from "../lib/guests.js";
 
@@ -28,12 +28,14 @@ test("a calendar that failed after its last good sync says so, with that last ch
 test("a calendar that never synced has no last check, and the label says so", () => {
   const check = calendarCheckFor([{ type: "ics", failedAt: BAD, problem: "nope" }]);
   assert.equal(check.checkedAt, undefined);
-  assert.equal(calendarCheckLabel(check), "Calendar not connected, never checked");
+  assert.equal(calendarCheckLabel(check), "Not connected");
+  assert.equal(calendarCheckDetail(check), "Calendar not connected, never checked");
 });
 
-test("the label carries the last check time", () => {
-  const label = calendarCheckLabel({ state: "not-connected", checkedAt: GOOD });
-  assert.match(label, /^Calendar not connected, last checked /);
+test("the tooltip carries the last check time; the grid label stays short", () => {
+  assert.equal(calendarCheckLabel({ state: "not-connected", checkedAt: GOOD }), "Not connected");
+  const detail = calendarCheckDetail({ state: "not-connected", checkedAt: GOOD });
+  assert.match(detail, /^Calendar not connected, last checked /);
 });
 
 test("stored checks are cleaned: only the not-connected state survives", () => {

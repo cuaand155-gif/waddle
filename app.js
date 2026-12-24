@@ -45,7 +45,7 @@ import { completedTogether, mergeMemberRsvp, recordHangouts } from "./lib/hangou
 import { buildPlanIcs, googleCalendarUrl, planUid } from "./lib/calendar-export.js";
 import { forgetGroup, isPairSlug, mergeGroups, newGroupSlug, pairSlug, rememberGroup, renameGroup } from "./lib/groups.js";
 import { dueForSync, sameBusy } from "./lib/sync.js";
-import { calendarCheckFor, calendarCheckLabel, isNotConnected } from "./lib/calendar-health.js";
+import { calendarCheckFor, calendarCheckLabel, calendarCheckDetail, isNotConnected } from "./lib/calendar-health.js";
 import { IDEA_PHOTO_HEIGHT, IDEA_PHOTO_MAX_LENGTH, IDEA_PHOTO_WIDTH, coverCrop, isSafeImageDataUrl, squareCrop } from "./lib/avatar.js";
 import { PALETTES, normalizePalette } from "./lib/palettes.js";
 import {
@@ -5846,7 +5846,7 @@ function renderGroupCalendar() {
   const rows = session.state.members
     .map((member) => {
       const isYou = member.id === memberId;
-      const person = `<div class="gc-person${isYou ? " is-you" : ""}" role="rowheader"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="gc-name">${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? " <em>(you)</em>" : ""}${isNotConnected(member) ? `<small class="gc-calendar-off">${escapeHtml(calendarCheckLabel(member.calendarCheck))}</small>` : ""}</span></div>`;
+      const person = `<div class="gc-person${isYou ? " is-you" : ""}" role="rowheader"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="gc-name">${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? " <em>(you)</em>" : ""}${isNotConnected(member) ? `<small class="gc-calendar-off" title="${escapeHtml(calendarCheckDetail(member.calendarCheck))}">${escapeHtml(calendarCheckLabel(member.calendarCheck))}</small>` : ""}</span></div>`;
       const cells = week
         .map((day) => {
           const today = day.isToday ? " today" : "";
