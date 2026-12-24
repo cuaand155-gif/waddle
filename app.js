@@ -81,6 +81,7 @@ import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
+import { linkSomedayPlan, planFromSomeday } from "./lib/someday-plan.js";
 import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
@@ -1444,6 +1445,7 @@ function renderSomeday() {
         const actions = session.guest
           ? ""
           : `<button type="button" data-someday-vote="${escapeAttribute(item.id)}" aria-pressed="${voted}">${voted ? "Voted" : "Vote"} · ${count}</button>` +
+            (item.planId ? `<button type="button" data-someday-open-plan="${escapeAttribute(item.id)}">Open plan</button>` : item.doneAt ? "" : `<button type="button" data-someday-plan="${escapeAttribute(item.id)}">Make a plan</button>`) +
             (item.doneAt ? `<button type="button" data-someday-reopen="${escapeAttribute(item.id)}">Reopen</button>` : `<button type="button" data-someday-done="${escapeAttribute(item.id)}">Done</button>`) +
             (canArchive ? `<button type="button" class="quiet" data-someday-archive="${escapeAttribute(item.id)}">Archive</button>` : "");
         const kindLabel = BUCKET_KINDS.find((kind) => kind.key === item.kind)?.label || "";
@@ -1477,7 +1479,7 @@ $("somedayForm").addEventListener("submit", async (event) => {
 $("somedayList").addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button || !somedayEnabled() || session.guest) return;
-  const { somedayVote, somedayDone, somedayReopen, somedayArchive, somedayEvidence } = button.dataset;
+  const { somedayVote, somedayDone, somedayReopen, somedayArchive, somedayEvidence, somedayPlan, somedayOpenPlan } = button.dataset;
   if (somedayEvidence) {
     const input = $("somedayList").querySelector(`[data-someday-evidence-for="${CSS.escape(somedayEvidence)}"]`);
     const text = input ? input.value : "";
@@ -1486,6 +1488,38 @@ $("somedayList").addEventListener("click", async (event) => {
     }, { note: "Someday how it went" });
     renderSomeday();
     showToast(text.trim() ? "Saved how it went." : "Cleared how it went.");
+  } else if (somedayPlan) {
+    // One idea makes one plan: a second press just opens the plan it already has.
+    const newId = createId("plan");
+    let linkedId = "";
+    let error = "";
+    await mutate((draft) => {
+      const result = linkSomedayPlan(draft.someday || [], somedayPlan, newId);
+      if (result.error) {
+        error = result.error;
+        return;
+      }
+      draft.someday = result.list;
+      linkedId = result.planId;
+      if (result.created) {
+        const idea = result.list.find((item) => item.id === somedayPlan);
+        draft.plans = [...(draft.plans || []), planFromSomeday(idea, { id: newId, memberId, audience: session.state.name })];
+      }
+    }, { note: "Someday plan" });
+    if (error) showToast(error);
+    else {
+      ui.planId = linkedId;
+      renderPlan();
+      renderSomeday();
+      showToast("Plan made from this idea.");
+    }
+  } else if (somedayOpenPlan) {
+    const idea = (session.state.someday || []).find((item) => item.id === somedayOpenPlan);
+    if (idea?.planId && planIn(session.state, idea.planId)) {
+      ui.planId = idea.planId;
+      renderPlan();
+      showToast("Opened the plan.");
+    } else showToast("That plan is gone.");
   } else if (somedayVote) {
     await mutate((draft) => {
       draft.someday = toggleSomedayVote(draft.someday || [], somedayVote, memberId);

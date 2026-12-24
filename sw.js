@@ -6,7 +6,7 @@
 // through to the network.
 
 // Bump the version whenever SHELL changes; activate deletes the old cache.
-const CACHE = "waddle-v21";
+const CACHE = "waddle-v22";
 
 // The app shell: the page, every module app.js imports (directly or not), styles and icons.
 const SHELL = [
@@ -36,6 +36,7 @@ const SHELL = [
   "/lib/phone.js",
   "/lib/places.js",
   "/lib/food.js",
+  "/lib/someday-plan.js",
   "/lib/constellations-import.js",
   "/lib/split.js",
   "/lib/planner.js",

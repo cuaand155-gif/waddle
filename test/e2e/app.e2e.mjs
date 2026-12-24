@@ -318,6 +318,19 @@ describe("group view", () => {
     assert.match(await page.locator("#constellationsPreviewText").innerText(), /can't be used/);
   });
 
+  browserTest("Someday: an idea makes one plan, and the button then opens that plan", {}, async ({ page, go }) => {
+    await go("/");
+    await page.fill("#somedayInput", "Ramen crawl");
+    await page.press("#somedayInput", "Enter");
+    await page.waitForSelector("#somedayList [data-someday-plan]");
+    await page.click("#somedayList [data-someday-plan]");
+    await page.waitForSelector("#somedayList [data-someday-open-plan]");
+    assert.equal(await page.locator("#somedayList [data-someday-plan]").count(), 0, "no second Make a plan");
+    assert.match(await page.locator("#tentativePlanSection").innerText(), /Ramen crawl/);
+    await page.click("#somedayList [data-someday-open-plan]");
+    assert.match(await page.locator("#toast").textContent(), /Opened the plan\./);
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();
