@@ -2528,6 +2528,17 @@ describe("guests: invite links work without an account", () => {
     await eventually(async () => !(await db.group()).members.find((member) => member.id === "m_sam")?.role, "Sam back to a member");
   });
 
+  browserTest("the owner picks an organizer for a Someday idea, and the server keeps it", { db: true, signedIn: true }, async ({ page, go }) => {
+    await seedGroup();
+    await go(`/?w=${SLUG}`);
+    await page.fill("#somedayInput", "Ski weekend");
+    await page.press("#somedayInput", "Enter");
+    await page.waitForSelector("#somedayList [data-someday-organizer]");
+    await page.selectOption("#somedayList [data-someday-organizer]", "m_sam");
+    await toastSays(page, /Organizer picked/);
+    await eventually(async () => (await db.group()).someday?.[0]?.organizerId === "m_sam", "the Someday organizer is saved");
+  });
+
   browserTest("the owner removes a guest, and their votes disappear", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
     await seedGroup();
     await joinAs(page, go, "Casey");

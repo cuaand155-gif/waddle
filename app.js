@@ -82,7 +82,7 @@ import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/st
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
 import { linkSomedayPlan, planFromSomeday } from "./lib/someday-plan.js";
-import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
+import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, setSomedayOrganizer, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { readWatchNightText, watchNightPreview } from "./lib/watch-night.js";
@@ -1429,6 +1429,23 @@ function renderPeople() {
 function somedayEnabled() {
   return flagOn("someday", window.WADDLE_FLAG_OVERRIDES || {});
 }
+// Owner and organizers can pick who looks after a Someday idea (the server enforces the same rule).
+function canPickSomedayOrganizer() {
+  if (session.guest) return false;
+  const me = session.state.members?.find((member) => member.id === memberId);
+  return Boolean(ui.user?.id && (session.state.ownerId === ui.user.id || me?.role === "organizer"));
+}
+function somedayOrganizerControl(item) {
+  const members = (session.state.members || []).filter((member) => member.userId);
+  const named = (id) => members.find((member) => member.id === id)?.name || "";
+  if (!canPickSomedayOrganizer()) {
+    const name = named(item.organizerId);
+    return name ? `<small>Organizer: ${escapeHtml(name)}</small>` : "";
+  }
+  const options = ['<option value="">No organizer</option>']
+    .concat(members.map((member) => `<option value="${escapeAttribute(member.id)}"${member.id === item.organizerId ? " selected" : ""}>${escapeHtml(member.name)}</option>`));
+  return `<label class="someday-organizer"><span>Organizer</span><select data-someday-organizer="${escapeAttribute(item.id)}">${options.join("")}</select></label>`;
+}
 
 function renderSomeday() {
   const section = $("someday");
@@ -1454,7 +1471,7 @@ function renderSomeday() {
             (canArchive ? `<button type="button" class="quiet" data-someday-archive="${escapeAttribute(item.id)}">Archive</button>` : "");
         const kindLabel = BUCKET_KINDS.find((kind) => kind.key === item.kind)?.label || "";
         const meta = [kindLabel, item.costBand, item.wishDate ? `by ${item.wishDate}` : ""].filter(Boolean).join(" · ");
-        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}${item.doneAt && item.doneNote ? `<small class="someday-evidence-text">How it went: ${escapeHtml(item.doneNote)}</small>` : ""}${item.doneAt && !session.guest ? `<span class="someday-evidence"><input class="text-input" type="text" maxlength="200" value="${escapeAttribute(item.doneNote || "")}" placeholder="How did it go?" aria-label="How did it go?" data-someday-evidence-for="${escapeAttribute(item.id)}" /><button type="button" data-someday-evidence="${escapeAttribute(item.id)}">Save</button></span>` : ""}</div><div class="someday-actions">${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
+        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}${item.doneAt && item.doneNote ? `<small class="someday-evidence-text">How it went: ${escapeHtml(item.doneNote)}</small>` : ""}${item.doneAt && !session.guest ? `<span class="someday-evidence"><input class="text-input" type="text" maxlength="200" value="${escapeAttribute(item.doneNote || "")}" placeholder="How did it go?" aria-label="How did it go?" data-someday-evidence-for="${escapeAttribute(item.id)}" /><button type="button" data-someday-evidence="${escapeAttribute(item.id)}">Save</button></span>` : ""}</div><div class="someday-actions">${somedayOrganizerControl(item)}${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
       }).join("")
     : '<li class="empty-note">Nothing yet. Add the first thing you\'d like to do.</li>';
 }
@@ -1480,6 +1497,19 @@ $("somedayForm").addEventListener("submit", async (event) => {
   }
 });
 
+$("somedayList").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-someday-organizer]");
+  if (!select || !somedayEnabled() || !canPickSomedayOrganizer()) return;
+  const itemId = select.dataset.somedayOrganizer;
+  let error = "";
+  await mutate((draft) => {
+    const result = setSomedayOrganizer(draft.someday || [], itemId, select.value, true);
+    if (result.error) error = result.error;
+    else draft.someday = result.list;
+  }, { note: "Someday organizer" });
+  if (error) showToast(error);
+  else showToast(select.value ? "Organizer picked." : "Organizer cleared.");
+});
 $("somedayList").addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button || !somedayEnabled() || session.guest) return;

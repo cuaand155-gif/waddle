@@ -53,6 +53,7 @@ import { mergeMemberComments } from "../lib/hangout.js";
 import { mergeMemberMemories, mergeStamps } from "../lib/together.js";
 import { mergeMemberPlaces } from "../lib/places.js";
 import { mergeMemberBill } from "../lib/split.js";
+import { mergeSomedayOrganizers } from "../lib/someday.js";
 import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
 import { normalizeEmail } from "../lib/membership.js";
 import { insertRow, loadRow, saveIfUnchanged, updateRow } from "./_store.js";
@@ -486,6 +487,9 @@ async function handle(request, response) {
   if (!sentSomeday) {
     if (stored.someday) incoming.someday = stored.someday;
     else delete incoming.someday;
+  } else if (Array.isArray(incoming.someday)) {
+    // Only an organizer or the owner can change an item's organizer (lib/someday.js).
+    incoming.someday = mergeSomedayOrganizers(stored.someday, incoming.someday, canOrganize(stored, authenticatedUser));
   }
 
   // Together: a member's save changes only their own passport memories; everyone
