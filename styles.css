@@ -791,9 +791,13 @@ section.free-now::-webkit-scrollbar{display:none}
 .someday-actions button[aria-pressed="true"]{background:var(--lavender);color:var(--purple-dark)}
 .saved-person button[data-member-role]{font-size:11px;font-weight:700;color:var(--purple);padding:0 4px;white-space:nowrap}.saved-person button[data-member-role]:hover{color:var(--purple);text-decoration:underline}
 
-/* "Not before" / "Not after" pickers on a free-times screen */
-.hours-limit { margin: 10px 0 14px; padding: 12px 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
-.hours-limit-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+/* "Not before" / "Not after" pickers on a free-times screen: one row that opens */
+.hours-limit { margin: 10px 0 14px; padding: 0 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+.hours-limit summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.hours-limit summary::-webkit-details-marker { display: none; }
+.hours-limit-chevron { color: var(--purple); transition: transform 0.2s ease; }
+.hours-limit[open] .hours-limit-chevron { transform: rotate(180deg); }
+.hours-limit-body { padding: 0 0 14px; }
 .hours-limit-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .hours-limit-field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--purple); }
 .hours-limit-field select { min-height: 44px; font: inherit; font-size: 15px; color: var(--ink); }

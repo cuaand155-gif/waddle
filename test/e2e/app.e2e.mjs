@@ -1486,6 +1486,7 @@ describe("plans", () => {
   browserTest("not before / not after: hours hidden from this group's free times, kept on this device", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("#nextWeek").click();
+    await page.locator("#groupHoursLimit summary").click();
     const times = () => page.$$eval("#bestTimes .best-card strong", (nodes) => nodes.map((node) => node.textContent.trim()));
     const morning = /\b(1[0-1]|[1-9])(:\d{2})?\s*AM\b/i;
     const before = await times();
@@ -1500,6 +1501,7 @@ describe("plans", () => {
     // Remembered on this device for this group, then cleared again with Off.
     await page.reload();
     await page.locator("#nextWeek").click();
+    await page.locator("#groupHoursLimit summary").click();
     await page.waitForFunction(() => document.querySelector("#groupHoursLimit select[data-hours-limit=before]")?.value === "12:00");
     assert.deepEqual(await times(), limited);
     await page.selectOption("#groupHoursLimit select[data-hours-limit=before]", "");
@@ -1511,6 +1513,7 @@ describe("plans", () => {
     await go("/");
     await page.locator("#nextWeek").click();
     await page.waitForTimeout(3500); // let the demo-group notice clear before the picture
+    await page.locator("#groupHoursLimit summary").click();
     const box = await page.locator("#groupHoursLimit select[data-hours-limit=before]").boundingBox();
     assert.ok(box && box.height >= 44, `select is ${box?.height}px tall, need 44px to tap`);
     await page.locator("#groupHoursLimit").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/hours-limit-group-phone.png` });

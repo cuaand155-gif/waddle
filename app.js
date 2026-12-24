@@ -394,6 +394,29 @@ function hourLabel(hour) {
   return hour === 12 ? "12 PM" : `${hour - 12} PM`;
 }
 
+/** Which pickers the person has open, so a change doesn't fold them shut again. */
+const hoursLimitOpen = new Set();
+document.addEventListener(
+  "toggle",
+  (event) => {
+    const row = event.target;
+    if (!row.matches?.("details[data-hours-key]")) return;
+    if (row.open) hoursLimitOpen.add(row.dataset.hoursKey);
+    else hoursLimitOpen.delete(row.dataset.hoursKey);
+  },
+  true
+);
+
+/** What the closed row says: "Hide hours", or what is hidden right now. */
+function hoursLimitSummary(limit) {
+  const clean = cleanHoursLimit(limit);
+  if (!clean) return "Hide hours";
+  const parts = [];
+  if (clean.before) parts.push(`before ${hourLabel(Number(clean.before.slice(0, 2)))}`);
+  if (clean.after) parts.push(`after ${hourLabel(Number(clean.after.slice(0, 2)))}`);
+  return `Hiding ${parts.join(" and ")}`;
+}
+
 /** The "Not before" / "Not after" pickers. They only change what this one screen counts as free. */
 function hoursLimitControl(key) {
   const limit = hoursLimitFor(key) || {};
@@ -403,14 +426,16 @@ function hoursLimitControl(key) {
   };
   const before = Array.from({ length: 12 }, (_, index) => index + 1);
   const after = Array.from({ length: 12 }, (_, index) => index + 12);
-  return `<section class="hours-limit" data-hours-key="${escapeHtml(key)}" aria-label="Hide hours on this screen">
-    <p class="hours-limit-title">Hide hours on this screen</p>
-    <div class="hours-limit-fields">
-      <label class="hours-limit-field"><span>Not before</span><select class="text-input" data-hours-limit="before"><option value="">Off</option>${before.map((hour) => option(hour, limit.before)).join("")}</select></label>
-      <label class="hours-limit-field"><span>Not after</span><select class="text-input" data-hours-limit="after"><option value="">Off</option>${after.map((hour) => option(hour, limit.after)).join("")}</select></label>
+  return `<details class="hours-limit" data-hours-key="${escapeHtml(key)}"${hoursLimitOpen.has(key) ? " open" : ""}>
+    <summary><span>${escapeHtml(hoursLimitSummary(limit))}</span><span class="hours-limit-chevron" aria-hidden="true">&#9662;</span></summary>
+    <div class="hours-limit-body">
+      <div class="hours-limit-fields">
+        <label class="hours-limit-field"><span>Not before</span><select class="text-input" data-hours-limit="before"><option value="">Off</option>${before.map((hour) => option(hour, limit.before)).join("")}</select></label>
+        <label class="hours-limit-field"><span>Not after</span><select class="text-input" data-hours-limit="after"><option value="">Off</option>${after.map((hour) => option(hour, limit.after)).join("")}</select></label>
+      </div>
+      <p class="hours-limit-note">Only this screen, on this device. Your calendar and what others see don't change. For every screen, use Always busy in Settings.</p>
     </div>
-    <p class="hours-limit-note">Only this screen, on this device. Your calendar and what others see don't change. For every screen, use Always busy in Settings.</p>
-  </section>`;
+  </details>`;
 }
 
 document.addEventListener("change", (event) => {
