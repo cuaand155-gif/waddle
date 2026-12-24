@@ -3074,25 +3074,61 @@ describe("bill with a former member (Tablemate deleted data)", () => {
   });
 });
 
-// Messages are one line in the page flow, so they never cover a heading, field or button.
-browserTest("a shown message sits in the page flow and covers nothing", { phone: true }, async ({ page, go }) => {
-  await go("/");
-  await page.locator("[data-plan-idea]").first().click();
-  await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
-  await page.locator("#tentativePlanForm button[type=submit]").click();
-  await page.locator("#toast.show").waitFor();
-  const check = () => page.evaluate(() => {
-    const toast = document.querySelector("#toast");
-    const pos = getComputedStyle(toast).position;
-    const box = toast.getBoundingClientRect();
-    const covered = [...document.querySelectorAll("h1,h2,h3,input,select,textarea,button,a")].filter((el) => {
-      if (el === toast || toast.contains(el) || el.closest("[hidden]")) return false;
-      const r = el.getBoundingClientRect();
-      return r.width && r.height && r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right && getComputedStyle(el).visibility !== "hidden";
-    }).length;
-    return { pos, covered };
+// Messages never cover a heading, field or button: a press's result shows in its card, any other message is a strip
+// that moves the page down, and the scroll position never changes.
+const messageCoverage = (page) => page.evaluate(() => {
+  const note = document.querySelector(".inline-note") || document.querySelector("#toast.show");
+  if (!note) return { shown: false, covered: 0, strip: false };
+  const box = note.getBoundingClientRect();
+  const hits = [...document.querySelectorAll("h1,h2,h3,label,input,select,textarea,button,a")].filter((el) => {
+    if (note.contains(el) || el.offsetParent === null) return false;
+    const r = el.getBoundingClientRect();
+    return r.width && r.height && r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right;
   });
-  const result = await check();
-  assert.equal(result.pos, "static");
-  assert.equal(result.covered, 0);
+  return { shown: true, covered: hits.length, strip: note.id === "toast", first: hits[0] ? `${hits[0].tagName} ${hits[0].id || hits[0].className} "${(hits[0].textContent || "").trim().slice(0, 40)}"` : "", box: JSON.stringify(box) };
 });
+for (const [name, options] of [["phone", { phone: true }], ["desktop", {}]]) {
+  browserTest(`${name}: a shown message covers nothing and never moves the scroll position`, options, async ({ page, go }) => {
+    await go("/");
+    await page.locator("[data-plan-idea]").first().click();
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.locator(".inline-note").waitFor();
+    const pressed = await messageCoverage(page);
+    assert.equal(pressed.strip, false, "a press's result shows in its card, not as a strip");
+    assert.equal(pressed.covered, 0);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    for (const [where, y] of [["top", 0], ["middle", Math.round(height / 2)], ["bottom", height]]) {
+      await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+      await page.waitForTimeout(150);
+      const before = await page.evaluate(() => window.scrollY);
+      // What the person can see before the message: the strip may only push it down, never cover it.
+      await page.evaluate(() => {
+        window.__seenBefore = [...document.querySelectorAll("h1,h2,h3,label,input,select,textarea,button,a")].filter((el) => {
+          const r = el.getBoundingClientRect();
+          // Starts inside the window: content already cut off at the top edge stays cut off, which is not what the strip covers.
+          return el.offsetParent !== null && r.width && r.height && r.top >= 0 && r.top < window.innerHeight;
+        });
+        document.activeElement?.blur();
+        window.showWaddleToast("Saved on this device.");
+      });
+      await page.waitForTimeout(150);
+      const result = await page.evaluate(() => {
+        const strip = document.querySelector("#toast.show");
+        if (!strip) return { shown: false, covered: 0, strip: false, first: "", box: "" };
+        const box = strip.getBoundingClientRect();
+        const hits = window.__seenBefore.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.bottom > box.top && r.top < box.bottom - 1 && r.right > box.left && r.left < box.right;
+        });
+        return { shown: true, covered: hits.length, strip: true, first: hits[0] ? `${hits[0].tagName} "${(hits[0].textContent || "").trim().slice(0, 40)}"` : "", box: JSON.stringify(box) };
+      });
+      const after = await page.evaluate(() => window.scrollY);
+      assert.equal(result.shown, true, `${where}: message shows`);
+      assert.equal(result.strip, true, `${where}: a message without a press is a strip`);
+      assert.equal(result.covered, 0, `${where}: the strip covers ${result.first} at ${result.box}`);
+      assert.ok(Math.abs(after - before) <= 1, `${where}: scroll moved from ${before} to ${after}`);
+      await page.evaluate(() => document.querySelector("#toast").click());
+    }
+  });
+}

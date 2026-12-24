@@ -303,20 +303,46 @@ const toastElement = $("toast");
 toastElement.addEventListener("click", () => {
   window.clearTimeout(showToast.timer);
   toastElement.classList.remove("show");
+  document.documentElement.classList.remove("strip-on");
 });
-const showToast = (message) => {
-  // The message is one line in the page flow, so it pushes content down instead of covering it.
-  // Inside an open dialog it moves into that dialog, so it stays visible above the dialog's backdrop.
-  const openDialog = [...document.querySelectorAll("dialog[open]")].pop();
-  const home = openDialog || toastElement.parentElement?.closest(".main-content") || document.querySelector(".main-content");
-  if (home && toastElement.parentElement !== home) home.prepend(toastElement);
-  toastElement.textContent = message;
+const showToast = (message, { near = null } = {}) => {
+  // Two places, chosen per message so nothing is covered and the scroll position never changes:
+  // 1. A result of something the person just pressed (or a named card) shows as one line just above that card.
+  // 2. Anything else shows as a slim strip fixed under the top of the window, with the page pushed down while it shows.
+  document.querySelectorAll(".inline-note").forEach((note) => note.remove());
+  toastElement.textContent = message; // kept on the hidden line too, so the message can be read whichever place shows it
+  const pressed = document.activeElement?.closest?.("button, a, input, select, textarea");
+  const host = near ? (typeof near === "string" ? document.querySelector(near) : near)
+    : pressed && pressed.closest(".content-wrap, dialog[open]") && !pressed.closest(".topbar, .sidebar")
+      ? pressed.parentElement
+      : null;
+  if (host) {
+    // A result in its card takes over from any strip that is still showing.
+    window.clearTimeout(showToast.timer);
+    toastElement.classList.remove("show");
+    document.documentElement.classList.remove("strip-on");
+    const note = document.createElement("p");
+    note.className = "inline-note";
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    note.textContent = message;
+    note.addEventListener("click", () => note.remove());
+    if (near) host.before(note); // a named card: the line sits just above it, clear of its badges and grid
+    else host.after(note);
+    window.setTimeout(() => note.remove(), 3200);
+    return;
+  }
   toastElement.classList.add("show");
+  document.documentElement.classList.add("strip-on");
+  document.documentElement.style.setProperty("--strip-h", `${toastElement.offsetHeight}px`);
   window.clearTimeout(showToast.timer);
-  // The message sits at the top of the page, so bring it into view when the page is scrolled past it.
-  if (toastElement.getBoundingClientRect().top < 0) toastElement.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  showToast.timer = window.setTimeout(() => toastElement.classList.remove("show"), 3200);
+  showToast.timer = window.setTimeout(() => {
+    toastElement.classList.remove("show");
+    document.documentElement.classList.remove("strip-on");
+  }, 3200);
 };
+window.showWaddleToast = showToast; // used by the browser tests to show a message without a press
+
 
 /* ------------------------------------------------------ week + helpers */
 
@@ -3593,7 +3619,7 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
   dialogs.plan.close();
   showToast(picked
     ? `Plan made: ${formatDayStamp(new Date(picked.chosen))} at ${formatClock(new Date(picked.chosen))}.`
-    : "Tentative plan saved. Vote on a time below, or suggest one.");
+    : "Plan saved. Vote on a time.", { near: "#tentativePlanSection .tentative-card" });
   // Tell the group once (people with notifications on get a push).
   if (saved && picked && picked.chosen !== previous?.chosen) announce("time-chosen", plan.id);
   else if (saved && !previous) announce("plan-proposed", plan.id);
