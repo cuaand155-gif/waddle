@@ -41,7 +41,7 @@ import { createFriendStore, describeParty, partitionRequests, profileIdsFor, rec
 import { BLOCK_PRESETS, DAY_NAMES, addRule, blockedBlocksOn, blockedEvents, describeRule, removeRule, rulesForGroup } from "./lib/blocked.js";
 import { formatPhone, normalizePhone } from "./lib/phone.js";
 import { HOURS_LIMIT_STORAGE, cleanHoursLimit, cutWindows, hoursLimitBusy } from "./lib/hours-limit.js";
-import { completedTogether, recordHangouts } from "./lib/hangout-history.js";
+import { completedTogether, mergeMemberRsvp, recordHangouts } from "./lib/hangout-history.js";
 import { buildPlanIcs, googleCalendarUrl, planUid } from "./lib/calendar-export.js";
 import { forgetGroup, isPairSlug, mergeGroups, newGroupSlug, pairSlug, rememberGroup, renameGroup } from "./lib/groups.js";
 import { dueForSync, sameBusy } from "./lib/sync.js";
@@ -4000,11 +4000,14 @@ async function pickPlanTime(chosen, windowEnd) {
   const picked = await mutate((draft) => {
     const plan = planIn(draft, planId);
     if (!plan) return;
+    // The same rule the server applies: a moved time clears earlier yeses and keeps how many there were.
+    const before = structuredClone(plan);
     plan.chosen = chosen.toISOString();
     plan.chosenEnd = chosenEnd.toISOString();
     plan.chosenBy = memberId;
     plan.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     plan.updatedAt = new Date().toISOString();
+    plan.rsvp = mergeMemberRsvp(before, plan, memberId) || plan.rsvp;
   }, { note: `Pencilled in for ${formatDayStamp(chosen)} at ${formatClock(chosen)}` });
   showToast(`Pencilled in for ${formatDayStamp(chosen)} at ${formatClock(chosen)}.`);
   if (picked) announce("time-chosen", planId);
