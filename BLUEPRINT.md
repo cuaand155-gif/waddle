@@ -74,6 +74,7 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Paint your own busy hours | My availability | e2e "painting marks hours busy" | ✅ |
 | Save as my usual week; I'm free all week | `#saveUsualWeek`, `#clearMyWeek` | e2e "save as my usual week…"; `planner` tests | ✅ |
 | Always busy: the same hours blocked every week (quick adds for work, school, sleep) | Sidebar → Always busy, `lib/blocked.js` | e2e "block the same hours every week…" (group row, friend's share, booking link, account sync, the grid); `blocked`, `planner` tests | ✅ |
+| Not before / not after on a free-times screen: hide chosen hours (e.g. before 12 PM, after 7 PM) from one group's, organization's or friend's free times | Group view and friend's "You're both free", `lib/hours-limit.js`; saved on this device only, changes nothing else | `test/hours-limit.test.mjs` (cleaning, busy ranges, window cutting, friend free times); e2e "hours before noon are not free on this group's screen" | ✅ |
 
 ### Seeing schedules (rules in CLAUDE.md)
 
