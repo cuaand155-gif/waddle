@@ -4672,7 +4672,7 @@ function applyStyle(id, { animate = false } = {}) {
 
 $("stylePicker").innerHTML = STYLES.map(
   (option) =>
-    `<button type="button" class="style-option" role="radio" aria-checked="false" data-style="${option.id}"><i style="background:linear-gradient(135deg,${option.swatch[0]} 50%,${option.swatch[1]} 50%)"></i><span><strong>${escapeHtml(option.name)}</strong><small>${escapeHtml(option.blurb)}</small></span></button>`
+    `<button type="button" class="style-option" role="radio" aria-checked="false" data-style="${option.id}"><span class="look-preview" data-look="${option.id}" aria-hidden="true"><span class="look-preview-bar"></span><span class="look-preview-card"><span class="look-preview-title"></span><span class="look-preview-line"></span><span class="look-preview-btn"></span></span></span><span><strong>${escapeHtml(option.name)}</strong><small>${escapeHtml(option.blurb)}</small></span></button>`
 ).join("");
 $("stylePicker").addEventListener("click", (event) => {
   const option = event.target.closest("[data-style]");

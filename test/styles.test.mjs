@@ -29,7 +29,8 @@ test("every new look has a stylesheet block, and the boot script knows every sty
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   for (const { id, dark } of STYLES.filter((s) => s.id !== "classic")) {
-    assert.match(css, new RegExp(`:root\\[data-style="${id}"\\]\\{[^}]*--s-primary:`));
+    // The look's values also apply to the picker's preview card, so the selector is a list.
+    assert.match(css, new RegExp(`:root\\[data-style="${id}"\\][^{]*\\{[^}]*--s-primary:`));
     assert.match(html, new RegExp(`"${id}":\\["${dark ? "dark" : "light"}"`));
   }
   assert.match(html, /s=s in m\?s:"pebble-pop"/);
