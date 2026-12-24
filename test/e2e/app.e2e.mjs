@@ -2850,6 +2850,46 @@ describe("bucket list for guests (invite link, no account)", () => {
   }
 });
 
+describe("bucket list: how it went", () => {
+  const CODE = "BucketNoteCode0123456789";
+  const SLUG = "bucket-note-0001";
+  browserTest("the owner saves how a done item went; a guest sees it read-only; reopening clears it", { db: true, signedIn: true }, async ({ page, go, open }) => {
+    const now = new Date().toISOString();
+    const group = {
+      name: "Book club",
+      privacy: "busy",
+      ownerId: ALEXI,
+      invite: { code: CODE, revoked: false, createdAt: now },
+      members: [{ id: "m_alexi", name: "Alexi", userId: ALEXI, coverage: { from: now.slice(0, 10), to: now.slice(0, 10) } }],
+      someday: [{ id: "s-springs", title: "Hot springs weekend", kind: "experience", note: "", addedBy: "m_alexi", addedAt: now, votes: ["m_alexi"], doneAt: now }],
+    };
+    const response = await fetch(`${state.dbBase}/__fake-db`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tables: { workspaces: [{ slug: SLUG, state: group, updated_at: now }] } }) });
+    assert.ok(response.ok);
+    await go(`/?w=${SLUG}`);
+    await page.locator("#someday").waitFor({ state: "visible" });
+    const row = page.locator("#somedayList li.done", { hasText: "Hot springs weekend" });
+    await row.locator("[data-someday-evidence-for]").fill("Snow on the drive, worth it");
+    await row.locator("[data-someday-evidence]").click();
+    await toastSays(page, /Saved how it went/);
+    await page.locator("#somedayList li.done", { hasText: "How it went: Snow on the drive" }).waitFor();
+    const guest = await open({ signedIn: false });
+    await guest.go(`/?w=${SLUG}&i=${CODE}`);
+    await guest.page.locator("#guestJoinForm").waitFor();
+    await guest.page.fill("#guestName", "Casey");
+    await guest.page.locator("#guestJoinForm button[type=submit]").click();
+    await guest.page.locator("#somedayList li.done", { hasText: "How it went: Snow on the drive" }).waitFor();
+    assert.equal(await guest.page.locator("#somedayList [data-someday-evidence]").count(), 0, "guests get no controls");
+    // The guest's join changed the saved group, so the owner reloads before changing it again.
+    await go(`/?w=${SLUG}`);
+    await page.locator("#someday").waitFor({ state: "visible" });
+    await page.locator("#somedayList li.done", { hasText: "Hot springs weekend" }).locator("[data-someday-reopen]").click();
+    await page.locator("#somedayList li.done").waitFor({ state: "detached" });
+    await page.locator("#somedayList li", { hasText: "Hot springs weekend" }).locator("[data-someday-done]").click();
+    await page.locator("#somedayList li.done", { hasText: "Hot springs weekend" }).waitFor();
+    assert.equal(await page.locator("#somedayList li.done", { hasText: "How it went" }).count(), 0, "reopening cleared the note");
+  });
+});
+
 describe("bucket list: wish date, cost, ranking and reopen", () => {
   for (const [label, options] of [["phone", { phone: true }], ["desktop", {}]]) {
     browserTest(`a member adds a dated, costed item, ranks it, and reopens a done one on a ${label}`, { signedIn: true, ...options }, async ({ page, go }) => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUCKET_KINDS, COST_BANDS, addSomeday, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
+import { BUCKET_KINDS, COST_BANDS, addSomeday, addSomedayEvidence, archiveSomeday, guestSomedayView, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote, SOMEDAY_LIMIT, TITLE_MAX } from "../lib/someday.js";
 import { flagOn, FLAGS } from "../lib/flags.js";
 
 const now = "2026-12-23T12:00:00.000Z";
@@ -74,7 +74,7 @@ test("guests see titles, notes and counts, never voter or adder ids", () => {
   let list = addSomeday([], { id: "s1", title: "Bake bread", note: "sourdough", memberId: "m1", now }).list;
   list = toggleSomedayVote(list, "s1", "m2");
   const view = guestSomedayView(list);
-  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "costBand", "doneAt", "id", "kind", "note", "title", "voteCount", "wishDate"]);
+  assert.deepEqual(Object.keys(view[0]).sort(), ["addedAt", "costBand", "doneAt", "doneNote", "id", "kind", "note", "title", "voteCount", "wishDate"]);
   assert.equal(view[0].voteCount, 1);
   assert.equal(JSON.stringify(view).includes("m1"), false);
   assert.equal(JSON.stringify(view).includes("m2"), false);
@@ -148,4 +148,29 @@ test("ranking puts open items by votes first, then done items by most recent", (
   list = markSomedayDone(list, "d", "2026-03-01T00:00:00.000Z");
   assert.deepEqual(rankSomeday(list).map((item) => item.id), ["c", "b", "d", "a"]);
   assert.deepEqual(guestSomedayView(list).map((item) => item.id), ["c", "b", "d", "a"]);
+});
+
+test("a done item takes a short how-it-went note; guests see it; reopening clears it", () => {
+  const { list: added, item } = addSomeday([], { id: "s-ferry", title: "Ferry to the islands", memberId: "m-alexi", now });
+  const id = item.id;
+  const done = markSomedayDone(added, id, "2026-12-24T09:00:00.000Z");
+  const noted = addSomedayEvidence(done, id, "  Sunny, the cafe was open  ");
+  assert.equal(noted[0].doneNote, "Sunny, the cafe was open", "trimmed and kept");
+  assert.equal(guestSomedayView(noted)[0].doneNote, "Sunny, the cafe was open");
+  assert.equal(reopenSomeday(noted, id)[0].doneNote, "", "reopening clears the note");
+  assert.equal(addSomedayEvidence(noted, id, "   ")[0].doneNote, "", "empty text clears it");
+});
+
+test("only a done, unarchived item takes a note; an open item keeps none", () => {
+  const { list: added, item } = addSomeday([], { id: "s-sail", title: "Learn to sail", memberId: "m-alexi", now });
+  const id = item.id;
+  assert.equal(addSomedayEvidence(added, id, "Went")[0].doneNote, "", "not done yet");
+  const done = markSomedayDone(added, id, "2026-12-24T09:00:00.000Z");
+  const archived = archiveSomeday(done, id, { memberId: "m-alexi", ownerId: "m-alexi" });
+  assert.equal(addSomedayEvidence(archived.list, id, "Went")[0].doneNote, "", "archived items take no note");
+});
+
+test("a stored note on an item that is not done is dropped when the list is read", () => {
+  const [item] = normalizeSomeday([{ id: "x1", title: "Hike", addedAt: now, doneNote: "stale" }]);
+  assert.equal(item.doneNote, "");
 });
