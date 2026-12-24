@@ -1503,6 +1503,10 @@ $("somedayList").addEventListener("click", async (event) => {
         error = result.error;
         return;
       }
+      if (result.created && (draft.plans || []).length >= LIMITS.plans) {
+        error = `You already have ${LIMITS.plans} plans. Remove one first.`;
+        return;
+      }
       draft.someday = result.list;
       linkedId = result.planId;
       if (result.created) {
@@ -3913,6 +3917,7 @@ $("watchNightAdd").addEventListener("click", async () => {
   const plan = planFromWatchNight(pendingNight, { id, memberId, audience: session.state.name, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: new Date() });
   pendingNight = null;
   if (!plan) return showToast("That night has no valid date.");
+  if ((session.state.plans || []).length >= LIMITS.plans) return showToast(`You already have ${LIMITS.plans} plans. Remove one first.`);
   ui.planId = id;
   const saved = await mutate((draft) => {
     draft.plans = [...(draft.plans || []), plan];

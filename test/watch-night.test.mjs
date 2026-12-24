@@ -30,9 +30,9 @@ test("the date must be a real date and the time a clock time", () => {
   assert.equal(readWatchNight({ ...good(), screening: { date: "2026-12-31", time: "7pm" } }).ok, false);
 });
 
-test("at most twelve films, and names and votes are checked", () => {
-  const thirteen = Array.from({ length: 13 }, (_, i) => ({ name: `Film ${i}` }));
-  assert.equal(readWatchNight({ ...good(), ideas: thirteen }).ok, false);
+test("at most eight films, and names and votes are checked", () => {
+  const nine = Array.from({ length: 9 }, (_, i) => ({ name: `Film ${i}` }));
+  assert.equal(readWatchNight({ ...good(), ideas: nine }).ok, false);
   assert.equal(readWatchNight({ ...good(), ideas: [{ name: "" }] }).ok, false);
   assert.equal(readWatchNight({ ...good(), ideas: [{ name: "X", votes: -1 }] }).ok, false);
   assert.equal(readWatchNight({ ...good(), ideas: [{ name: "X", year: 1700 }] }).ok, false);

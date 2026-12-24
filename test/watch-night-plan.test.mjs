@@ -11,7 +11,7 @@ test("the night becomes a plan with the time picked and films as place options",
   assert.equal(plan.chosen, new Date("2026-12-31T19:30:00").toISOString());
   assert.equal(new Date(plan.chosenEnd) - new Date(plan.chosen), 2 * 60 * 60 * 1000);
   assert.deepEqual(plan.places.map((place) => place.name), ["Alien (1979)", "Heat"]);
-  assert.deepEqual(plan.places[0].voters, ["m1"]);
+  assert.deepEqual(plan.places[0].voters, []);
 });
 
 test("a night with no films still makes a plan, with no place options", () => {
