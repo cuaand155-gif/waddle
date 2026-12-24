@@ -221,7 +221,7 @@ const shareRow = (page, viewer) =>
 /** Opens Friends → Calendar for one friend and returns the agenda for today, once loaded. */
 async function openFriendCalendarFor(page, name) {
   await page.locator("#managePeople").click();
-  await page.locator("#friendsTab").click();
+  await page.locator("#friendsTab").click(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
   await page.locator(`#friendList [data-view-calendar][data-friend-name="${name}"]`).click();
   await page.locator("#friendCalendarDialog").waitFor();
   await page.waitForFunction(() => !/Loading/.test(document.querySelector("#friendAgenda")?.textContent || ""));
@@ -651,7 +651,7 @@ describe("layout", () => {
   browserTest("a friend row has no dead space and its avatar lines up with the name block", { signedIn: true }, async ({ page, go }) => {
     await go("/");
     await page.locator("#managePeople").click();
-    await page.locator("#friendsTab").click();
+    await page.locator("#friendsTab").click(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
     const row = page.locator(".friend-row").first();
     await row.waitFor();
     const layout = await row.evaluate((element) => {
@@ -977,7 +977,7 @@ describe("friends", () => {
   browserTest("send a friend request, they accept it on their device, and both see the friendship", { signedIn: true }, async ({ page, go, open }) => {
     await go("/");
     await page.locator("#managePeople").click();
-    await page.locator("#friendsTab").click();
+    await page.locator("#friendsTab").click(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
     await page.fill("#friendRequestEmail", "alexi@example.com");
     await page.locator("#sendFriendRequest").click();
     await toastSays(page, /That is your own address/);
@@ -1554,6 +1554,25 @@ describe("plans", () => {
     await page.locator("#stylePicker").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/look-picker-phone.png` });
   });
 
+  browserTest("week grid: the Today label sits under the date, inside its column", {}, async ({ page, go }) => {
+    await go("/");
+    await page.waitForTimeout(3500);
+    const boxes = await page.evaluate(() => {
+      const day = document.querySelector("#calendarGrid .day.today");
+      if (!day) return null;
+      const label = day.querySelector(":scope > span");
+      const date = day.querySelector("strong");
+      const dayBox = day.getBoundingClientRect();
+      const labelBox = label.getBoundingClientRect();
+      const dateBox = date.getBoundingClientRect();
+      return { position: getComputedStyle(label).position, below: labelBox.top >= dateBox.bottom - 1, inside: labelBox.top >= dayBox.top && labelBox.bottom <= dayBox.bottom + 1 };
+    });
+    assert.ok(boxes, "a Today column is shown");
+    assert.equal(boxes.position, "static", "the label is in the flow, not floating");
+    assert.ok(boxes.below, "the label is under the date");
+    assert.ok(boxes.inside, "the label stays inside its column");
+  });
+
   browserTest("not before / not after: hours hidden from this group's free times, kept on this device", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("#nextWeek").click();
@@ -2052,7 +2071,7 @@ describe("friends without a group", () => {
   browserTest("the Friends page: a request by phone number, accepted by the person with that number", { signedIn: true }, async ({ page, go, open }) => {
     await go("/");
     await page.locator("#friendsButton").click();
-    await page.locator("#friendsDialog").waitFor();
+    await page.locator("#friendsDialog").waitFor(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
     assert.match(await page.locator("#friendList").innerText(), /Sam Rivera[\s\S]*Calendar[\s\S]*1-on-1/);
 
     await page.fill("#friendRequestEmail", "555-0123");
@@ -3054,3 +3073,62 @@ describe("bill with a former member (Tablemate deleted data)", () => {
     assert.match(text, /\$42\.00/, "the total still includes their share");
   });
 });
+
+// Messages never cover a heading, field or button: a press's result shows in its card, any other message is a strip
+// that moves the page down, and the scroll position never changes.
+const messageCoverage = (page) => page.evaluate(() => {
+  const note = document.querySelector(".inline-note") || document.querySelector("#toast.show");
+  if (!note) return { shown: false, covered: 0, strip: false };
+  const box = note.getBoundingClientRect();
+  const hits = [...document.querySelectorAll("h1,h2,h3,label,input,select,textarea,button,a")].filter((el) => {
+    if (note.contains(el) || el.offsetParent === null) return false;
+    const r = el.getBoundingClientRect();
+    return r.width && r.height && r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right;
+  });
+  return { shown: true, covered: hits.length, strip: note.id === "toast", first: hits[0] ? `${hits[0].tagName} ${hits[0].id || hits[0].className} "${(hits[0].textContent || "").trim().slice(0, 40)}"` : "", box: JSON.stringify(box) };
+});
+for (const [name, options] of [["phone", { phone: true }], ["desktop", {}]]) {
+  browserTest(`${name}: a shown message covers nothing and never moves the scroll position`, options, async ({ page, go }) => {
+    await go("/");
+    await page.locator("[data-plan-idea]").first().click();
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.locator(".inline-note").waitFor();
+    const pressed = await messageCoverage(page);
+    assert.equal(pressed.strip, false, "a press's result shows in its card, not as a strip");
+    assert.equal(pressed.covered, 0);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    for (const [where, y] of [["top", 0], ["middle", Math.round(height / 2)], ["bottom", height]]) {
+      await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+      await page.waitForTimeout(150);
+      const before = await page.evaluate(() => window.scrollY);
+      // What the person can see before the message: the strip may only push it down, never cover it.
+      await page.evaluate(() => {
+        window.__seenBefore = [...document.querySelectorAll("h1,h2,h3,label,input,select,textarea,button,a")].filter((el) => {
+          const r = el.getBoundingClientRect();
+          // Starts inside the window: content already cut off at the top edge stays cut off, which is not what the strip covers.
+          return el.offsetParent !== null && r.width && r.height && r.top >= 0 && r.top < window.innerHeight;
+        });
+        document.activeElement?.blur();
+        window.showWaddleToast("Saved on this device.");
+      });
+      await page.waitForTimeout(150);
+      const result = await page.evaluate(() => {
+        const strip = document.querySelector("#toast.show");
+        if (!strip) return { shown: false, covered: 0, strip: false, first: "", box: "" };
+        const box = strip.getBoundingClientRect();
+        const hits = window.__seenBefore.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.bottom > box.top && r.top < box.bottom - 1 && r.right > box.left && r.left < box.right;
+        });
+        return { shown: true, covered: hits.length, strip: true, first: hits[0] ? `${hits[0].tagName} "${(hits[0].textContent || "").trim().slice(0, 40)}"` : "", box: JSON.stringify(box) };
+      });
+      const after = await page.evaluate(() => window.scrollY);
+      assert.equal(result.shown, true, `${where}: message shows`);
+      assert.equal(result.strip, true, `${where}: a message without a press is a strip`);
+      assert.equal(result.covered, 0, `${where}: the strip covers ${result.first} at ${result.box}`);
+      assert.ok(Math.abs(after - before) <= 1, `${where}: scroll moved from ${before} to ${after}`);
+      await page.evaluate(() => document.querySelector("#toast").click());
+    }
+  });
+}

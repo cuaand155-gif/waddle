@@ -77,6 +77,7 @@
         </div>
       </section>
       <main class="main-content">
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
         <header class="topbar">
           <button class="mobile-menu" id="mobileMenu" aria-label="Open menu" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
           <div class="breadcrumb"><span id="groupKindLabel">Group</span><b>/</b><button class="breadcrumb-switch" id="switchGroup" aria-label="Switch group"><strong id="workspaceName">Weekend crew</strong><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-caret"/></svg></span></button></div>
@@ -281,7 +282,6 @@
       </main>
     </div>
 
-    <div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 
     <dialog id="privacyDialog">
       <div class="dialog-header"><div><p class="eyebrow">PRIVACY CONTROLS</p><h2>Your calendar, your call.</h2></div><button type="button" class="close-dialog" commandfor="privacyDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
@@ -465,6 +465,20 @@
             <div class="status-copy"><strong id="statusTitle">Free right now?</strong><small id="statusDetail">Let your friends know at a glance.</small></div>
             <div class="status-actions" id="statusActions"></div>
           </div>
+          <div class="friend-section">
+            <p class="eyebrow">YOUR FRIENDS</p>
+            <div class="friend-list" id="friendList"></div>
+          </div>
+          <div class="friend-section" id="incomingSection" hidden>
+            <p class="eyebrow">WAITING FOR YOU</p>
+            <div class="friend-list" id="incomingList"></div>
+          </div>
+          <div class="friend-section" id="outgoingSection" hidden>
+            <p class="eyebrow">SENT</p>
+            <div class="friend-list" id="outgoingList"></div>
+          </div>
+          <details class="add-friend" id="addFriend">
+            <summary>Add a friend</summary>
           <form id="friendRequestForm">
             <label class="field-label" for="friendRequestEmail">Send a friend request</label>
             <div class="copy-row">
@@ -490,18 +504,7 @@
               </div>
             </form>
           </section>
-          <div class="friend-section" id="incomingSection" hidden>
-            <p class="eyebrow">WAITING FOR YOU</p>
-            <div class="friend-list" id="incomingList"></div>
-          </div>
-          <div class="friend-section" id="outgoingSection" hidden>
-            <p class="eyebrow">SENT</p>
-            <div class="friend-list" id="outgoingList"></div>
-          </div>
-          <div class="friend-section">
-            <p class="eyebrow">YOUR FRIENDS</p>
-            <div class="friend-list" id="friendList"></div>
-          </div>
+          </details>
         </div>
       </div>
     </dialog>

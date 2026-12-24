@@ -6,6 +6,7 @@ import type { Plan } from "/lib/hangout.js";
 export interface PlanCardModel {
   id: string;
   chosen: boolean;
+  status: string;
   canManage: boolean;
   title: string;
   timing: string;
