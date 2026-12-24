@@ -711,10 +711,10 @@ describe("group calendar", () => {
       localStorage.setItem("gatherly-calendar-sources", JSON.stringify([{ type: "ics", url: "https://example.com/gone.ics", label: "example.com", syncedAt: minutesAgo(10), failedAt: minutesAgo(5), problem: "Could not reach that calendar link.", blocks: 0 }]));
     });
     await go("/");
-    await page.waitForFunction(() => /Calendar not connected, last checked/.test(document.querySelector("#groupCalGrid")?.textContent || ""));
+    await page.waitForFunction(() => /Not connected/.test(document.querySelector("#groupCalGrid")?.textContent || ""));
     // Only this person's row: their days must read Unknown, never Free.
     const days = await page.evaluate(() => {
-      const row = [...document.querySelectorAll("#groupCalGrid .gc-person")].find((person) => /Calendar not connected/.test(person.textContent || ""));
+      const row = [...document.querySelectorAll("#groupCalGrid .gc-person")].find((person) => /Not connected/.test(person.textContent || ""));
       const cells = [];
       for (let cell = row?.nextElementSibling; cell && cells.length < 14; cell = cell.nextElementSibling) {
         if (!cell.classList.contains("gc-cell")) break;
