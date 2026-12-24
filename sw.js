@@ -40,6 +40,7 @@ const SHELL = [
   "/lib/winner-handoff.js",
   "/lib/watch-night.js",
   "/lib/watch-night-plan.js",
+  "/lib/constellations-import.js",
   "/lib/split.js",
   "/lib/planner.js",
   "/lib/presence.js",

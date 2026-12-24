@@ -86,6 +86,7 @@ import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { readWatchNightText, watchNightPreview } from "./lib/watch-night.js";
 import { planFromWatchNight } from "./lib/watch-night-plan.js";
+import { readConstellationsText, previewConstellationsImport } from "./lib/constellations-import.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
 import { readWinnerHandoffText } from "./lib/winner-handoff.js";
 import { acceptWinner, winnerCardText } from "./lib/winner-accept.js";
@@ -3884,6 +3885,25 @@ $("watchNightAdd").addEventListener("click", async () => {
   });
   $("watchNightDialog").close();
   showToast(planIn(session.state, id) ? "Movie night added. Vote on a film." : "Could not save that night.");
+});
+// Constellations file (lib/constellations-import.js): preview only. Matching busy times to groups is not built yet.
+$("constellationsButton").addEventListener("click", () => {
+  $("constellationsFile").value = "";
+  $("constellationsPreviewText").textContent = "";
+  openDialog($("constellationsDialog"));
+});
+$("constellationsFile").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const result = readConstellationsText(await file.text());
+  if (!result.ok) {
+    $("constellationsPreviewText").textContent = `That file can't be used: ${result.error}.`;
+    return;
+  }
+  const summary = previewConstellationsImport(result);
+  const people = `${summary.people} ${summary.people === 1 ? "person" : "people"}`;
+  const blocks = `${summary.blocks} busy ${summary.blocks === 1 ? "block" : "blocks"}`;
+  $("constellationsPreviewText").textContent = `${people}, ${blocks}, times in ${summary.timeZone}. Nothing has been added.`;
 });
 
 provide("voteTime", async (key) => {
