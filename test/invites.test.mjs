@@ -76,3 +76,14 @@ test("junk input is never taken as a code", () => {
   assert.equal(codeFromInput("https://example.com/?fi=" + "a".repeat(80)), null);
   assert.equal(codeFromInput("not a link but has spaces in it here"), null);
 });
+
+test("the shared link carries the code, and a pasted link or bare code reads back to the same code", async () => {
+  const { inviteLinkFrom, codeFromInput, INVITE_PARAM } = await import("../lib/invites.js");
+  const code = "abcdefghijklmnopqrstuvwx";
+  const link = inviteLinkFrom(code, "https://waddle-cuacua.vercel.app/");
+  assert.equal(link, `https://waddle-cuacua.vercel.app/?${INVITE_PARAM}=${code}`);
+  assert.equal(codeFromInput(link), code);
+  assert.equal(codeFromInput(code), code);
+  assert.equal(codeFromInput("short"), null, "too short is not a code");
+  assert.equal(codeFromInput("drop table; --"), null, "junk never reaches the database");
+});
