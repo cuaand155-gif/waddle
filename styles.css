@@ -854,3 +854,10 @@ dialog .inline-note{margin-top:12px}
 @media(prefers-reduced-motion:no-preference){.inline-note{animation:noteIn .2s ease-out}}
 @keyframes noteIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 #tentativePlanSection .section-heading.compact{padding-inline:20px}
+
+/* A calendar that stopped connecting: say so beside the person, never show their days as free. */
+.gc-calendar-off {
+  display: block;
+  font-weight: 400;
+  color: var(--muted, #6b6b6b);
+}

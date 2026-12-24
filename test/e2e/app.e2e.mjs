@@ -702,6 +702,30 @@ describe("my availability", () => {
 });
 
 describe("group calendar", () => {
+  browserTest("a calendar that stops connecting reads as not connected, never free", {}, async ({ page, go }) => {
+    // Storage is only reachable once the app's page is open.
+    await go("/");
+    await page.evaluate(() => {
+      const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+      // Last good sync ten minutes ago (not due yet), then a failure five minutes ago.
+      localStorage.setItem("gatherly-calendar-sources", JSON.stringify([{ type: "ics", url: "https://example.com/gone.ics", label: "example.com", syncedAt: minutesAgo(10), failedAt: minutesAgo(5), problem: "Could not reach that calendar link.", blocks: 0 }]));
+    });
+    await go("/");
+    await page.waitForFunction(() => /Calendar not connected, last checked/.test(document.querySelector("#groupCalGrid")?.textContent || ""));
+    // Only this person's row: their days must read Unknown, never Free.
+    const days = await page.evaluate(() => {
+      const row = [...document.querySelectorAll("#groupCalGrid .gc-person")].find((person) => /Calendar not connected/.test(person.textContent || ""));
+      const cells = [];
+      for (let cell = row?.nextElementSibling; cell && cells.length < 14; cell = cell.nextElementSibling) {
+        if (!cell.classList.contains("gc-cell")) break;
+        cells.push(cell.textContent.trim());
+      }
+      return cells;
+    });
+    assert.ok(days.length >= 7, "the person's row has its days");
+    assert.ok(days.every((text) => /Unknown/.test(text)), `every day reads Unknown: ${days.join(" | ")}`);
+  });
+
   browserTest("shows shared names and places only when the group allows event details", { signedIn: true, groupEvents: true }, async ({ page, go }) => {
     await go("/");
     await page.locator("#groupCalGrid .gc-event").first().waitFor({ state: "attached" });
