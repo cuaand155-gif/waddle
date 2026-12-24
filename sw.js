@@ -20,6 +20,7 @@ const SHELL = [
   "/lib/appearance.js",
   "/lib/avatar.js",
   "/lib/blocked.js",
+  "/lib/hours-limit.js",
   "/lib/booking.js",
   "/lib/calendar-export.js",
   "/lib/checklist.js",

@@ -350,17 +350,53 @@ describe("group view", () => {
     const slots = page.locator("#calendarGrid .slot:not(.mine-busy)");
     // The grid sits below the group's controls, so scroll the cells into view before painting.
     await slots.nth(0).scrollIntoViewIfNeeded();
-    const first = await slots.nth(0).boundingBox();
+    // html scrolls smoothly, so a box read mid-scroll points at the wrong cell: wait until it stops moving.
+    const settledBox = async (locator) => {
+      let box = await locator.boundingBox();
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(50);
+        const next = await locator.boundingBox();
+        if (next && box && next.x === box.x && next.y === box.y) return next;
+        box = next;
+      }
+      return box;
+    };
+    const first = await settledBox(slots.nth(0));
     // Paint down one column: the same day, three hours.
     const iso = await slots.nth(0).getAttribute("data-iso");
     const column = page.locator(`#calendarGrid .slot[data-iso="${iso}"]:not(.mine-busy)`);
     await column.nth(2).scrollIntoViewIfNeeded();
-    const last = await column.nth(2).boundingBox();
+    const last = await settledBox(column.nth(2));
+    // Only drag when the two start points really are the cells we mean: the page can still move a little
+    // (the grid redraws after the first load), and a drag that starts on the wrong cell paints the wrong hours.
+    const hitsCell = (box, locator) => page.evaluate(([x, y, iso, hour]) => {
+      const el = document.elementFromPoint(x, y)?.closest(".slot");
+      return Boolean(el && el.dataset.iso === iso && el.dataset.hour === String(hour));
+    }, [box.x + box.width / 2, box.y + box.height / 2, locator.iso, locator.hour]);
+    const startCell = { iso, hour: Number(await slots.nth(0).getAttribute("data-hour")) };
+    const endCell = { iso, hour: Number(await column.nth(2).getAttribute("data-hour")) };
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if ((await hitsCell(first, startCell)) && (await hitsCell(last, endCell))) break;
+      await page.waitForTimeout(100);
+      await slots.nth(0).scrollIntoViewIfNeeded();
+      await column.nth(2).scrollIntoViewIfNeeded();
+      Object.assign(first, await settledBox(slots.nth(0)));
+      Object.assign(last, await settledBox(column.nth(2)));
+    }
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 8 });
     await page.mouse.up();
-    await page.waitForFunction((before) => document.querySelectorAll("#calendarGrid .slot.mine-busy").length >= before + 3, busyBefore);
+    try {
+      await page.waitForFunction((before) => document.querySelectorAll("#calendarGrid .slot.mine-busy").length >= before + 3, busyBefore, { timeout: 8000 });
+    } catch (error) {
+      const diag = await page.evaluate(([x1, y1, x2, y2]) => {
+        const at = (x, y) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${el.className}` : "none"; };
+        return { start: at(x1, y1), end: at(x2, y2), busy: document.querySelectorAll("#calendarGrid .slot.mine-busy").length, view: document.querySelector("#mineViewTab")?.getAttribute("aria-selected"), toast: document.querySelector(".toast.show")?.textContent || "", dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id), scrollY: window.scrollY };
+      }, [first.x + first.width / 2, first.y + first.height / 2, last.x + last.width / 2, last.y + last.height / 2]);
+      console.log("DIAG", JSON.stringify({ first, last, diag }));
+      throw error;
+    }
     const busyAfter = await page.locator("#calendarGrid .slot.mine-busy").count();
     assert.ok(busyAfter >= busyBefore + 3, `painted ${busyAfter - busyBefore} hours`);
   });
@@ -1516,6 +1552,42 @@ describe("plans", () => {
       assert.ok(box && box.height >= 44, `look ${index + 1} is ${box?.height}px tall`);
     }
     await page.locator("#stylePicker").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/look-picker-phone.png` });
+  });
+
+  browserTest("not before / not after: hours hidden from this group's free times, kept on this device", {}, async ({ page, go }) => {
+    await go("/");
+    await page.locator("#nextWeek").click();
+    await page.locator("#groupHoursLimit summary").click();
+    const times = () => page.$$eval("#bestTimes .best-card strong", (nodes) => nodes.map((node) => node.textContent.trim()));
+    const morning = /\b(1[0-1]|[1-9])(:\d{2})?\s*AM\b/i;
+    const before = await times();
+    await page.selectOption("#groupHoursLimit select[data-hours-limit=before]", "12:00");
+    await page.waitForFunction(() => document.querySelector("#groupHoursLimit select[data-hours-limit=before]")?.value === "12:00");
+    const limited = await times();
+    assert.ok(!limited.some((text) => morning.test(text)), `nothing before noon: ${limited.join(", ")}`);
+    assert.ok(limited.length <= before.length, "the limit only removes free time");
+    await page.waitForTimeout(3500); // let the demo-group notice clear before the picture
+    await page.locator("#groupHoursLimit").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/hours-limit-group.png` });
+
+    // Remembered on this device for this group, then cleared again with Off.
+    await page.reload();
+    await page.locator("#nextWeek").click();
+    await page.locator("#groupHoursLimit summary").click();
+    await page.waitForFunction(() => document.querySelector("#groupHoursLimit select[data-hours-limit=before]")?.value === "12:00");
+    assert.deepEqual(await times(), limited);
+    await page.selectOption("#groupHoursLimit select[data-hours-limit=before]", "");
+    await page.waitForFunction(() => document.querySelector("#groupHoursLimit select[data-hours-limit=before]")?.value === "");
+    assert.deepEqual(await times(), before);
+  });
+
+  browserTest("hours picker on a phone: labels and selects stay readable and tappable", { phone: true }, async ({ page, go }) => {
+    await go("/");
+    await page.locator("#nextWeek").click();
+    await page.waitForTimeout(3500); // let the demo-group notice clear before the picture
+    await page.locator("#groupHoursLimit summary").click();
+    const box = await page.locator("#groupHoursLimit select[data-hours-limit=before]").boundingBox();
+    assert.ok(box && box.height >= 44, `select is ${box?.height}px tall, need 44px to tap`);
+    await page.locator("#groupHoursLimit").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/hours-limit-group-phone.png` });
   });
 
   browserTest("best-time cards: pick one, see its window, and plan something right there", {}, async ({ page, go }) => {
