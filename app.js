@@ -40,6 +40,7 @@ import { INVITE_MESSAGES, INVITE_PARAM, PENDING_INVITE_KEY, codeFromInput, creat
 import { createFriendStore, describeParty, partitionRequests, profileIdsFor, recipientFor, rejectionFor } from "./lib/friends.js";
 import { BLOCK_PRESETS, DAY_NAMES, addRule, blockedBlocksOn, blockedEvents, describeRule, removeRule, rulesForGroup } from "./lib/blocked.js";
 import { formatPhone, normalizePhone } from "./lib/phone.js";
+import { HOURS_LIMIT_STORAGE, cleanHoursLimit, cutWindows, hoursLimitBusy } from "./lib/hours-limit.js";
 import { completedTogether, recordHangouts } from "./lib/hangout-history.js";
 import { buildPlanIcs, googleCalendarUrl, planUid } from "./lib/calendar-export.js";
 import { forgetGroup, isPairSlug, mergeGroups, newGroupSlug, pairSlug, rememberGroup, renameGroup } from "./lib/groups.js";
@@ -352,8 +353,72 @@ function chosenWindow(week) {
 }
 
 function windowsForWeek(week = currentWeek()) {
-  return findOpenWindows(session.state.members, week, currentSlots(), { minHours: settings().minWindowHours });
+  const minHours = settings().minWindowHours;
+  const windows = findOpenWindows(session.state.members, week, currentSlots(), { minHours });
+  const limit = hoursLimitFor(groupLimitKey());
+  if (!limit || !week.length) return windows;
+  // "Not before" / "Not after" on this group's screen cuts those hours out of its free times.
+  return cutWindows(windows, hoursLimitBusy(limit, week[0].date, addDays(week[week.length - 1].date, 1)), { minHours });
 }
+
+/* ---------------------------------------- not before / not after (this screen) */
+
+function groupLimitKey() {
+  return `g:${session.slug}`;
+}
+
+function friendLimitKey(id) {
+  return `f:${id}`;
+}
+
+function readHoursLimits() {
+  const map = readJson(HOURS_LIMIT_STORAGE, {});
+  return map && typeof map === "object" ? map : {};
+}
+
+function hoursLimitFor(key) {
+  return cleanHoursLimit(readHoursLimits()[key]);
+}
+
+function saveHoursLimit(key, limit) {
+  const map = readHoursLimits();
+  const clean = cleanHoursLimit(limit);
+  if (clean) map[key] = clean;
+  else delete map[key];
+  writeJson(HOURS_LIMIT_STORAGE, map);
+}
+
+function hourLabel(hour) {
+  if (hour === 0) return "12 AM";
+  if (hour < 12) return `${hour} AM`;
+  return hour === 12 ? "12 PM" : `${hour - 12} PM`;
+}
+
+/** The "Not before" / "Not after" pickers. They only change what this one screen counts as free. */
+function hoursLimitControl(key) {
+  const limit = hoursLimitFor(key) || {};
+  const option = (hour, chosen) => {
+    const value = `${String(hour).padStart(2, "0")}:00`;
+    return `<option value="${value}"${chosen === value ? " selected" : ""}>${hourLabel(hour)}</option>`;
+  };
+  const before = Array.from({ length: 12 }, (_, index) => index + 1);
+  const after = Array.from({ length: 12 }, (_, index) => index + 12);
+  return `<div class="hours-limit" data-hours-key="${escapeHtml(key)}">
+    <label>Not before <select data-hours-limit="before"><option value="">Off</option>${before.map((hour) => option(hour, limit.before)).join("")}</select></label>
+    <label>Not after <select data-hours-limit="after"><option value="">Off</option>${after.map((hour) => option(hour, limit.after)).join("")}</select></label>
+    <p class="form-hint">Only this screen, on this device. Your calendar and what others see don't change. For every screen, use Always busy in Settings.</p>
+  </div>`;
+}
+
+document.addEventListener("change", (event) => {
+  const select = event.target.closest?.("[data-hours-limit]");
+  const row = select?.closest("[data-hours-key]");
+  if (!row) return;
+  const key = row.dataset.hoursKey;
+  saveHoursLimit(key, { ...(hoursLimitFor(key) || {}), [select.dataset.hoursLimit]: select.value || null });
+  if (key.startsWith("g:")) render();
+  else if (ui.friendCalendar) renderFriendCalendar();
+});
 
 /* ------------------------------------------------------------ persistence */
 
@@ -907,6 +972,11 @@ function renderStatus() {
   $("overlapSummary").textContent = windows.length
     ? `${windows.length} overlap${windows.length === 1 ? "" : "s"} found`
     : "No shared window yet";
+
+  const groupLimit = $("groupHoursLimit");
+  const limitHtml = session.guest ? "" : hoursLimitControl(groupLimitKey());
+  groupLimit.hidden = !limitHtml;
+  if (groupLimit.innerHTML !== limitHtml) groupLimit.innerHTML = limitHtml;
 
   $("weekLabel").textContent = formatWeekLabel(week[0].date, week.length);
   $("thisWeek").hidden = ui.weekOffset === 0;
@@ -5730,7 +5800,8 @@ function renderFreeTogether(view, week) {
   const from = week[0].date;
   const to = addDays(week[week.length - 1].date, 1);
   const theirs = view.events.filter((event) => !event.allDay && new Date(event.end) > from && new Date(event.start) < to);
-  const windows = freeTogether(week, [...theirs, ...myBusyRanges(from, to)], { dayStart: settings().dayStart, dayEnd: settings().dayEnd, minHours: 1 }).slice(0, 8);
+  const limited = hoursLimitBusy(hoursLimitFor(friendLimitKey(view.id)), from, to);
+  const windows = freeTogether(week, [...theirs, ...myBusyRanges(from, to), ...limited], { dayStart: settings().dayStart, dayEnd: settings().dayEnd, minHours: 1 }).slice(0, 8);
   const chips = windows
     .map(
       (window) => `<button type="button" class="together-chip" data-together="${window.start.getTime()}-${window.end.getTime()}">
@@ -5743,7 +5814,7 @@ function renderFreeTogether(view, week) {
           theirs.length ? "" : ` Nothing is on ${escapeHtml(first)}'s shared calendar this week, so these may just be your free times.`
         }</p>`
       : `<p class="form-hint">No free time in common left this week. Try next week.</p>`
-  }`;
+  }${hoursLimitControl(friendLimitKey(view.id))}`;
 }
 
 $("freeTogether").addEventListener("click", (event) => {
