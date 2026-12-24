@@ -82,7 +82,7 @@ import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/st
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
 import { linkSomedayPlan, planFromSomeday } from "./lib/someday-plan.js";
-import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, setSomedayOrganizer, toggleSomedayVote } from "./lib/someday.js";
+import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, decideSomedayProposal, markSomedayDone, normalizeSomeday, proposeSomedayChange, rankSomeday, reopenSomeday, setSomedayOrganizer, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { readWatchNightText, watchNightPreview } from "./lib/watch-night.js";
@@ -1435,6 +1435,26 @@ function canPickSomedayOrganizer() {
   const me = session.state.members?.find((member) => member.id === memberId);
   return Boolean(ui.user?.id && (session.state.ownerId === ui.user.id || me?.role === "organizer"));
 }
+// Suggested changes: members suggest, an organizer or the owner accepts or declines (lib/someday.js).
+function somedaySuggestionsHtml(item) {
+  if (session.guest || item.archived) return "";
+  const members = session.state.members || [];
+  const rows = (item.proposals || []).map((entry) => {
+    const who = members.find((member) => member.id === entry.by)?.name || "A member";
+    const parts = [];
+    if (entry.changes.title) parts.push(`name "${entry.changes.title}"`);
+    if (entry.changes.note !== undefined) parts.push(entry.changes.note ? `note "${entry.changes.note}"` : "no note");
+    if (entry.changes.kind !== undefined) parts.push(`kind ${BUCKET_KINDS.find((kind) => kind.key === entry.changes.kind)?.label || "none"}`);
+    if (entry.changes.wishDate !== undefined) parts.push(entry.changes.wishDate ? `by ${entry.changes.wishDate}` : "no date");
+    if (entry.changes.costBand !== undefined) parts.push(entry.changes.costBand ? `cost ${entry.changes.costBand}` : "no cost");
+    const decide = canPickSomedayOrganizer()
+      ? `<span class="someday-decide"><button type="button" data-someday-decide="accept" data-someday-item="${escapeAttribute(item.id)}" data-someday-proposal="${escapeAttribute(entry.id)}">Accept</button><button type="button" class="quiet" data-someday-decide="decline" data-someday-item="${escapeAttribute(item.id)}" data-someday-proposal="${escapeAttribute(entry.id)}">Decline</button></span>`
+      : "";
+    return `<div class="someday-suggestion"><small>${escapeHtml(who)} suggests ${escapeHtml(parts.join(", "))}</small>${decide}</div>`;
+  }).join("");
+  const suggest = item.doneAt || !memberId ? "" : `<details class="someday-suggest"><summary>Suggest a change</summary><label class="field-label" for="somedaySuggestTitle-${escapeAttribute(item.id)}">Name</label><input class="text-input" id="somedaySuggestTitle-${escapeAttribute(item.id)}" type="text" maxlength="80" value="${escapeAttribute(item.title)}" data-someday-suggest-title="${escapeAttribute(item.id)}" /><label class="field-label" for="somedaySuggestNote-${escapeAttribute(item.id)}">Note</label><input class="text-input" id="somedaySuggestNote-${escapeAttribute(item.id)}" type="text" maxlength="200" value="${escapeAttribute(item.note || "")}" data-someday-suggest-note="${escapeAttribute(item.id)}" /><button type="button" data-someday-suggest="${escapeAttribute(item.id)}">Send suggestion</button></details>`;
+  return rows || suggest ? `<div class="someday-suggestions">${rows}${suggest}</div>` : "";
+}
 function somedayOrganizerControl(item) {
   const members = (session.state.members || []).filter((member) => member.userId);
   const named = (id) => members.find((member) => member.id === id)?.name || "";
@@ -1471,7 +1491,7 @@ function renderSomeday() {
             (canArchive ? `<button type="button" class="quiet" data-someday-archive="${escapeAttribute(item.id)}">Archive</button>` : "");
         const kindLabel = BUCKET_KINDS.find((kind) => kind.key === item.kind)?.label || "";
         const meta = [kindLabel, item.costBand, item.wishDate ? `by ${item.wishDate}` : ""].filter(Boolean).join(" · ");
-        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}${item.doneAt && item.doneNote ? `<small class="someday-evidence-text">How it went: ${escapeHtml(item.doneNote)}</small>` : ""}${item.doneAt && !session.guest ? `<span class="someday-evidence"><input class="text-input" type="text" maxlength="200" value="${escapeAttribute(item.doneNote || "")}" placeholder="How did it go?" aria-label="How did it go?" data-someday-evidence-for="${escapeAttribute(item.id)}" /><button type="button" data-someday-evidence="${escapeAttribute(item.id)}">Save</button></span>` : ""}</div><div class="someday-actions">${somedayOrganizerControl(item)}${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
+        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}${somedaySuggestionsHtml(item)}${item.doneAt && item.doneNote ? `<small class="someday-evidence-text">How it went: ${escapeHtml(item.doneNote)}</small>` : ""}${item.doneAt && !session.guest ? `<span class="someday-evidence"><input class="text-input" type="text" maxlength="200" value="${escapeAttribute(item.doneNote || "")}" placeholder="How did it go?" aria-label="How did it go?" data-someday-evidence-for="${escapeAttribute(item.id)}" /><button type="button" data-someday-evidence="${escapeAttribute(item.id)}">Save</button></span>` : ""}</div><div class="someday-actions">${somedayOrganizerControl(item)}${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
       }).join("")
     : '<li class="empty-note">Nothing yet. Add the first thing you\'d like to do.</li>';
 }
@@ -1509,6 +1529,42 @@ $("somedayList").addEventListener("change", async (event) => {
   }, { note: "Someday organizer" });
   if (error) showToast(error);
   else showToast(select.value ? "Organizer picked." : "Organizer cleared.");
+});
+$("somedayList").addEventListener("click", async (event) => {
+  const decide = event.target.closest("[data-someday-decide]");
+  const suggest = event.target.closest("[data-someday-suggest]");
+  if ((!decide && !suggest) || !somedayEnabled() || session.guest) return;
+  if (decide) {
+    if (!canPickSomedayOrganizer()) return;
+    const accept = decide.dataset.somedayDecide === "accept";
+    const { somedayItem: itemId, somedayProposal: proposalId } = decide.dataset;
+    let error = "";
+    await mutate((draft) => {
+      const result = decideSomedayProposal(draft.someday || [], itemId, proposalId, accept, true);
+      if (result.error) error = result.error;
+      else draft.someday = result.list;
+    }, { note: "Someday suggestion" });
+    showToast(error || (accept ? "Change accepted." : "Suggestion declined."));
+    return;
+  }
+  const itemId = suggest.dataset.somedaySuggest;
+  const row = suggest.closest("details");
+  const original = (session.state.someday || []).find((item) => item.id === itemId);
+  if (!original || !row) return;
+  const title = row.querySelector(`[data-someday-suggest-title="${CSS.escape(itemId)}"]`).value.trim();
+  const note = row.querySelector(`[data-someday-suggest-note="${CSS.escape(itemId)}"]`).value.trim();
+  const changes = {};
+  if (title && title !== original.title) changes.title = title;
+  if (note !== (original.note || "")) changes.note = note;
+  if (!Object.keys(changes).length) return showToast("Change the name or note first.");
+  const proposalId = createId("suggest");
+  let error = "";
+  await mutate((draft) => {
+    const result = proposeSomedayChange(draft.someday || [], itemId, changes, { id: proposalId, memberId, now: new Date().toISOString() });
+    if (result.error) error = result.error;
+    else draft.someday = result.list;
+  }, { note: "Someday suggestion" });
+  showToast(error || "Suggestion sent. An organizer will decide.");
 });
 $("somedayList").addEventListener("click", async (event) => {
   const button = event.target.closest("button");

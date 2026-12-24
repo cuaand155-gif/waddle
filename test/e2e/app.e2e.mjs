@@ -379,6 +379,20 @@ describe("group view", () => {
     assert.match(await page.locator("#toast").textContent(), /Opened the plan\./);
   });
 
+  browserTest("Someday: a member suggests a new name, and it waits until an organizer decides", {}, async ({ page, go }) => {
+    await go("/");
+    await page.fill("#somedayInput", "Ramen crawl");
+    await page.press("#somedayInput", "Enter");
+    await page.waitForSelector("#somedayList details.someday-suggest", { state: "attached" });
+    await page.click("#somedayList details.someday-suggest summary");
+    await page.fill('#somedayList [data-someday-suggest-title]', "Ramen crawl downtown");
+    await page.click("#somedayList [data-someday-suggest]");
+    await page.waitForSelector("#somedayList .someday-suggestion");
+    assert.match(await page.locator("#somedayList .someday-suggestion").innerText(), /suggests name "Ramen crawl downtown"/);
+    assert.equal(await page.locator("#somedayList li", { hasText: "Ramen crawl" }).first().locator("strong").innerText(), "Ramen crawl", "the name is unchanged until accepted");
+    assert.equal(await page.locator("#somedayList [data-someday-decide]").count(), 0, "members cannot accept or decline");
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();
