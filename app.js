@@ -937,7 +937,32 @@ function renderGrid() {
   // Group view: neighbouring hours with the same count (and state) read as one block.
   // Only the look changes; every cell stays, so taps and painting still work per hour.
   const lastKey = [];
-  for (const slot of slots) {
+  // Group view: one count label per block, in the first hour of the block that no event covers.
+  const countLabels = new Map();
+  if (!isMineView) {
+    days.forEach((day, dayIndex) => {
+      const events = groupEventsOn(day);
+      const info = slots.map((slot) => {
+        const cell = classifySlot(session.state.members, day.date, slot.hour);
+        const covered = events.some((event) => event.start < cell.end.getTime() && event.end > cell.start.getTime());
+        return { cell, covered, key: cell.shared > 0 ? `${cell.state}|${cell.free.length}/${cell.shared}` : null };
+      });
+      let i = 0;
+      while (i < info.length) {
+        if (info[i].key === null) {
+          i += 1;
+          continue;
+        }
+        let j = i;
+        while (j + 1 < info.length && info[j + 1].key === info[i].key) j += 1;
+        const pick = Array.from({ length: j - i + 1 }, (_, k) => i + k).find((k) => !info[k].covered) ?? i;
+        const { free, shared } = info[pick].cell;
+        countLabels.set(`${dayIndex}:${pick}`, shared === free.length ? `All ${shared} free` : `${free.length} of ${shared} free`);
+        i = j + 1;
+      }
+    });
+  }
+  for (const [slotIndex, slot] of slots.entries()) {
     cells.push(`<div class="time-label">${slot.showLabel ? formatHour(slot.hour) : ""}</div>`);
     for (const [dayIndex, day] of days.entries()) {
       const cell = isMineView ? classifySlot(mine ? [mine] : [], day.date, slot.hour) : classifySlot(session.state.members, day.date, slot.hour);
@@ -946,6 +971,7 @@ function renderGrid() {
       const key = !isMineView && cell.shared > 0 ? `${cell.state}|${cell.free.length}/${cell.shared}` : null;
       const continues = key !== null && lastKey[dayIndex] === key;
       lastKey[dayIndex] = key;
+      const label = countLabels.get(`${dayIndex}:${slotIndex}`);
       const className = (isMineView ? mineSlotClass(cell, mine) : cell.shared === 0 ? "no-times" : cell.state) + (continues ? " run-cont" : "");
       const selected = ui.selectedSlot && ui.selectedSlot.iso === day.iso && ui.selectedSlot.hour === slot.hour;
       const inWindow = highlight && cell.start >= highlight.start && cell.start < highlight.end;
@@ -957,7 +983,7 @@ function renderGrid() {
           ` data-iso="${day.iso}" data-hour="${slot.hour}"` +
           ` aria-label="${escapeAttribute(slotLabel(day, slot, cell, isMineView))}">` +
           // Group view: the count is text, so the grid reads without colour.
-          (!isMineView && cell.shared > 0 && !continues ? `<span class="slot-count">${cell.free.length}/${cell.shared}</span>` : "") +
+          (label ? `<span class="slot-count">${escapeHtml(label)}</span>` : "") +
           `</div>`
       );
     }
@@ -3880,6 +3906,10 @@ function renderFriends(errorMessage) {
   }
 
   const { incoming, outgoing, friends: accepted } = friendGroups();
+  if (addFriendDefault && friends.loaded) {
+    $("addFriend").open = accepted.length === 0;
+    addFriendDefault = false;
+  }
 
   $("incomingSection").hidden = !incoming.length;
   $("incomingList").innerHTML = incoming
@@ -3936,8 +3966,12 @@ $("friendsSignInButton").addEventListener("click", () => {
 });
 
 /** The Friends page: requests, your friends, and 1-on-1s. No group needed. */
+let addFriendDefault = true;
+
 function openFriends() {
   if (dialogs.people.open) dialogs.people.close();
+  // Open the add-a-friend section only while the person has no friends yet; their choice is kept after that.
+  addFriendDefault = true;
   renderFriends();
   openDialog(dialogs.friends);
   loadFriends();

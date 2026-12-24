@@ -221,7 +221,7 @@ const shareRow = (page, viewer) =>
 /** Opens Friends → Calendar for one friend and returns the agenda for today, once loaded. */
 async function openFriendCalendarFor(page, name) {
   await page.locator("#managePeople").click();
-  await page.locator("#friendsTab").click();
+  await page.locator("#friendsTab").click(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
   await page.locator(`#friendList [data-view-calendar][data-friend-name="${name}"]`).click();
   await page.locator("#friendCalendarDialog").waitFor();
   await page.waitForFunction(() => !/Loading/.test(document.querySelector("#friendAgenda")?.textContent || ""));
@@ -371,7 +371,16 @@ describe("group view", () => {
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 8 });
     await page.mouse.up();
-    await page.waitForFunction((before) => document.querySelectorAll("#calendarGrid .slot.mine-busy").length >= before + 3, busyBefore);
+    try {
+      await page.waitForFunction((before) => document.querySelectorAll("#calendarGrid .slot.mine-busy").length >= before + 3, busyBefore, { timeout: 8000 });
+    } catch (error) {
+      const diag = await page.evaluate(([x1, y1, x2, y2]) => {
+        const at = (x, y) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName}.${el.className}` : "none"; };
+        return { start: at(x1, y1), end: at(x2, y2), busy: document.querySelectorAll("#calendarGrid .slot.mine-busy").length, view: document.querySelector("#mineViewTab")?.getAttribute("aria-selected"), toast: document.querySelector(".toast.show")?.textContent || "", dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id), scrollY: window.scrollY };
+      }, [first.x + first.width / 2, first.y + first.height / 2, last.x + last.width / 2, last.y + last.height / 2]);
+      console.log("DIAG", JSON.stringify({ first, last, diag }));
+      throw error;
+    }
     const busyAfter = await page.locator("#calendarGrid .slot.mine-busy").count();
     assert.ok(busyAfter >= busyBefore + 3, `painted ${busyAfter - busyBefore} hours`);
   });
@@ -626,7 +635,7 @@ describe("layout", () => {
   browserTest("a friend row has no dead space and its avatar lines up with the name block", { signedIn: true }, async ({ page, go }) => {
     await go("/");
     await page.locator("#managePeople").click();
-    await page.locator("#friendsTab").click();
+    await page.locator("#friendsTab").click(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
     const row = page.locator(".friend-row").first();
     await row.waitFor();
     const layout = await row.evaluate((element) => {
@@ -952,7 +961,7 @@ describe("friends", () => {
   browserTest("send a friend request, they accept it on their device, and both see the friendship", { signedIn: true }, async ({ page, go, open }) => {
     await go("/");
     await page.locator("#managePeople").click();
-    await page.locator("#friendsTab").click();
+    await page.locator("#friendsTab").click(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
     await page.fill("#friendRequestEmail", "alexi@example.com");
     await page.locator("#sendFriendRequest").click();
     await toastSays(page, /That is your own address/);
@@ -2010,7 +2019,7 @@ describe("friends without a group", () => {
   browserTest("the Friends page: a request by phone number, accepted by the person with that number", { signedIn: true }, async ({ page, go, open }) => {
     await go("/");
     await page.locator("#friendsButton").click();
-    await page.locator("#friendsDialog").waitFor();
+    await page.locator("#friendsDialog").waitFor(); await page.evaluate(() => { const d = document.querySelector("#addFriend"); if (d) d.open = true; });
     assert.match(await page.locator("#friendList").innerText(), /Sam Rivera[\s\S]*Calendar[\s\S]*1-on-1/);
 
     await page.fill("#friendRequestEmail", "555-0123");
