@@ -432,6 +432,25 @@ describe("group view", () => {
     assert.match(await page.locator("#tentativePlanSection").innerText(), /week/i, "the plan repeats weekly");
   });
 
+  browserTest("RSVP: moving the plan's time says who should check again", {}, async ({ page, go }) => {
+    await go("/");
+    await page.locator("[data-plan-idea]").first().click();
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.locator(".time-option").first().waitFor();
+    await page.locator(".time-vote").first().click();
+    const firstWindow = await page.locator(".time-option [data-window]").nth(0).getAttribute("data-window");
+    await page.locator(".time-option [data-window]").nth(0).click();
+    await page.locator('[data-rsvp="yes"]').waitFor();
+    await page.locator('[data-rsvp="yes"]').click();
+    await page.waitForFunction(() => /Going: You/.test(document.querySelector("#rsvpSummary")?.textContent || ""));
+    // Move the time to a different window: the earlier yes no longer counts, and the plan says so.
+    const otherWindows = page.locator(`.time-option [data-window]:not([data-window="${firstWindow}"])`);
+    assert.ok(await otherWindows.count() > 0, "the plan offers another time to move to");
+    await otherWindows.first().click();
+    await page.waitForFunction(() => /said yes to the earlier time\. Check again\./.test(document.querySelector("#rsvpSummary")?.textContent || ""));
+  });
+
   browserTest("My availability: painting marks hours busy", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("#mineViewTab").click();
