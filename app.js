@@ -303,21 +303,19 @@ const toastElement = $("toast");
 toastElement.addEventListener("click", () => {
   window.clearTimeout(showToast.timer);
   toastElement.classList.remove("show");
-  if (toastElement.matches?.(":popover-open")) toastElement.hidePopover();
 });
 const showToast = (message) => {
-  // The toast is a popover: showing it again puts it in the top layer above any open dialog.
-  if (toastElement.showPopover) {
-    if (toastElement.matches(":popover-open")) toastElement.hidePopover();
-    toastElement.showPopover();
-  }
+  // The message is one line in the page flow, so it pushes content down instead of covering it.
+  // Inside an open dialog it moves into that dialog, so it stays visible above the dialog's backdrop.
+  const openDialog = [...document.querySelectorAll("dialog[open]")].pop();
+  const home = openDialog || toastElement.parentElement?.closest(".main-content") || document.querySelector(".main-content");
+  if (home && toastElement.parentElement !== home) home.prepend(toastElement);
   toastElement.textContent = message;
   toastElement.classList.add("show");
   window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => {
-    toastElement.classList.remove("show");
-    showToast.timer = window.setTimeout(() => toastElement.matches?.(":popover-open") && toastElement.hidePopover(), 300);
-  }, 3200);
+  // The message sits at the top of the page, so bring it into view when the page is scrolled past it.
+  if (toastElement.getBoundingClientRect().top < 0) toastElement.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  showToast.timer = window.setTimeout(() => toastElement.classList.remove("show"), 3200);
 };
 
 /* ------------------------------------------------------ week + helpers */

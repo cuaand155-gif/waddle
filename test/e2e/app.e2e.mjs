@@ -3073,3 +3073,26 @@ describe("bill with a former member (Tablemate deleted data)", () => {
     assert.match(text, /\$42\.00/, "the total still includes their share");
   });
 });
+
+// Messages are one line in the page flow, so they never cover a heading, field or button.
+browserTest("a shown message sits in the page flow and covers nothing", { phone: true }, async ({ page, go }) => {
+  await go("/");
+  await page.locator("[data-plan-idea]").first().click();
+  await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+  await page.locator("#tentativePlanForm button[type=submit]").click();
+  await page.locator("#toast.show").waitFor();
+  const check = () => page.evaluate(() => {
+    const toast = document.querySelector("#toast");
+    const pos = getComputedStyle(toast).position;
+    const box = toast.getBoundingClientRect();
+    const covered = [...document.querySelectorAll("h1,h2,h3,input,select,textarea,button,a")].filter((el) => {
+      if (el === toast || toast.contains(el) || el.closest("[hidden]")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width && r.height && r.bottom > box.top && r.top < box.bottom && r.right > box.left && r.left < box.right && getComputedStyle(el).visibility !== "hidden";
+    }).length;
+    return { pos, covered };
+  });
+  const result = await check();
+  assert.equal(result.pos, "static");
+  assert.equal(result.covered, 0);
+});
