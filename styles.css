@@ -814,3 +814,11 @@ section.free-now::-webkit-scrollbar{display:none}
 .friend-invite .eyebrow { margin: 0; }
 /* Pass 2: the Today column has room for its label */
 .day.today { height: auto; min-height: 72px; padding-top: 8px; padding-bottom: 6px; }
+
+/* UI pass 3: friends dialog order, visible secondary buttons, grid counts. */
+.add-friend{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}.add-friend>summary{cursor:pointer;list-style:none;font-weight:700;font-size:13px;color:var(--purple);min-height:44px;display:flex;align-items:center}.add-friend>summary::-webkit-details-marker{display:none}.add-friend>summary:after{content:"+";margin-left:auto;font-size:18px;line-height:1}.add-friend[open]>summary:after{content:"\2212"}.add-friend>form,.add-friend>.friend-invite{margin-top:12px}
+.friend-actions button.quiet{border-color:var(--rule);background:var(--surface)}
+.friend-actions button.quiet:hover{border-color:var(--purple);color:var(--purple)}
+.friend-actions button.quiet.danger:hover{color:var(--danger);border-color:var(--danger-line)}
+.outline-button{background:var(--surface);border-color:var(--rule)}
+.slot-count{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--soft-text);pointer-events:none}

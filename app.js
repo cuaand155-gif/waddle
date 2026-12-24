@@ -949,7 +949,10 @@ function renderGrid() {
       cells.push(
         `<div class="slot ${className}${selected ? " selected" : ""}${inWindow ? ` in-window${windowEdge}` : ""}" role="gridcell" tabindex="0"` +
           ` data-iso="${day.iso}" data-hour="${slot.hour}"` +
-          ` aria-label="${escapeAttribute(slotLabel(day, slot, cell, isMineView))}"></div>`
+          ` aria-label="${escapeAttribute(slotLabel(day, slot, cell, isMineView))}">` +
+          // Group view: the count is text, so the grid reads without colour.
+          (!isMineView && cell.shared > 0 ? `<span class="slot-count">${cell.free.length}/${cell.shared}</span>` : "") +
+          `</div>`
       );
     }
   }

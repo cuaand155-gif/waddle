@@ -464,6 +464,20 @@
             <div class="status-copy"><strong id="statusTitle">Free right now?</strong><small id="statusDetail">Let your friends know at a glance.</small></div>
             <div class="status-actions" id="statusActions"></div>
           </div>
+          <div class="friend-section">
+            <p class="eyebrow">YOUR FRIENDS</p>
+            <div class="friend-list" id="friendList"></div>
+          </div>
+          <div class="friend-section" id="incomingSection" hidden>
+            <p class="eyebrow">WAITING FOR YOU</p>
+            <div class="friend-list" id="incomingList"></div>
+          </div>
+          <div class="friend-section" id="outgoingSection" hidden>
+            <p class="eyebrow">SENT</p>
+            <div class="friend-list" id="outgoingList"></div>
+          </div>
+          <details class="add-friend" id="addFriend" open>
+            <summary>Add a friend</summary>
           <form id="friendRequestForm">
             <label class="field-label" for="friendRequestEmail">Send a friend request</label>
             <div class="copy-row">
@@ -489,18 +503,7 @@
               </div>
             </form>
           </section>
-          <div class="friend-section" id="incomingSection" hidden>
-            <p class="eyebrow">WAITING FOR YOU</p>
-            <div class="friend-list" id="incomingList"></div>
-          </div>
-          <div class="friend-section" id="outgoingSection" hidden>
-            <p class="eyebrow">SENT</p>
-            <div class="friend-list" id="outgoingList"></div>
-          </div>
-          <div class="friend-section">
-            <p class="eyebrow">YOUR FRIENDS</p>
-            <div class="friend-list" id="friendList"></div>
-          </div>
+          </details>
         </div>
       </div>
     </dialog>
