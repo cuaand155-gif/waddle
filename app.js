@@ -85,6 +85,8 @@ import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomed
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
+import { readWinnerHandoffText } from "./lib/winner-handoff.js";
+import { acceptWinner, winnerCardText } from "./lib/winner-accept.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
 import { MEMORY_TEXT, addMemoryTo, mergeStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
@@ -1572,6 +1574,7 @@ function publishSnapshot(current = currentPlan()) {
 function renderPlan() {
   const plan = currentPlan();
   $("tentativePlanSection").hidden = !plan;
+  syncTablematePickRow(plan);
   publishSnapshot(plan || null);
 }
 
@@ -3811,6 +3814,44 @@ provide("pickPlace", async (id) => {
     name = next.location;
   });
   showToast(id ? `Picked ${name}.` : "Place cleared.");
+});
+
+// Tablemate pick (lib/winner-accept.js): only the plan's owner sees the button; nothing is added until Accept.
+let pendingWinner = null;
+function syncTablematePickRow(plan) {
+  const row = document.getElementById("tablematePickRow");
+  if (row) row.hidden = !plan || session.guest || plan.createdBy !== memberId;
+}
+$("tablematePickButton").addEventListener("click", () => {
+  pendingWinner = null;
+  $("tablematePickText").value = "";
+  $("tablematePickPreview").textContent = "";
+  $("tablematePickAccept").disabled = true;
+  openDialog($("tablematePickDialog"));
+});
+$("tablematePickRead").addEventListener("click", () => {
+  const result = readWinnerHandoffText($("tablematePickText").value);
+  pendingWinner = result.ok ? result.handoff : null;
+  $("tablematePickPreview").textContent = result.ok ? winnerCardText(result.handoff) : `That pick can't be used: ${result.error}.`;
+  $("tablematePickAccept").disabled = !result.ok;
+});
+$("tablematePickAccept").addEventListener("click", async () => {
+  if (!pendingWinner) return;
+  const handoff = pendingWinner;
+  const planId = currentPlan()?.id;
+  let error = "";
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan) return;
+    const result = acceptWinner(plan, handoff, { memberId, isOwner: plan.createdBy === memberId });
+    error = result.error;
+    if (error) return;
+    Object.keys(plan).forEach((key) => delete plan[key]);
+    Object.assign(plan, result.plan);
+  });
+  pendingWinner = null;
+  $("tablematePickDialog").close();
+  showToast(error || `Picked ${handoff.placeName} from Tablemate.`);
 });
 
 provide("voteTime", async (key) => {

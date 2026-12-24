@@ -303,6 +303,35 @@ describe("group view", () => {
     assert.match(await page.locator("#peopleGrid").innerText(), /\S/);
   });
 
+  browserTest("Tablemate pick: the owner pastes a pick, checks it, then Accept makes it the plan's place", {}, async ({ page, go }) => {
+    await go("/");
+    await planAndPick(page, { activity: "Dinner out", location: "" });
+    await page.reload();
+    await page.waitForSelector("#tablematePickButton");
+    await page.click("#tablematePickButton");
+    const pick = { format: "tablemate-winner", v: 1, placeId: "ov-noodle1", placeName: "Noodle House", decidedBy: "owner", yes: 3, going: 4 };
+    await page.fill("#tablematePickText", JSON.stringify(pick));
+    await page.click("#tablematePickRead");
+    assert.match(await page.locator("#tablematePickPreview").innerText(), /The group owner picked Noodle House\. 3 of 4 going/);
+    assert.equal(await page.locator("#tablematePickAccept").isDisabled(), false);
+    await page.click("#tablematePickAccept");
+    await page.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("Picked Noodle House"));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans[0]);
+    assert.equal(saved.location, "Noodle House");
+    assert.equal(saved.places.find((place) => place.name === "Noodle House")?.source, "tablemate");
+  });
+
+  browserTest("Tablemate pick: junk is refused and Accept stays off", {}, async ({ page, go }) => {
+    await go("/");
+    await planAndPick(page, { activity: "Dinner out", location: "" });
+    await page.reload();
+    await page.click("#tablematePickButton");
+    await page.fill("#tablematePickText", '{"format":"tablemate-winner","v":1,"placeId":"ov-x","placeName":"X","decidedBy":"owner","yes":5,"going":2}');
+    await page.click("#tablematePickRead");
+    assert.match(await page.locator("#tablematePickPreview").innerText(), /can't be used/);
+    assert.equal(await page.locator("#tablematePickAccept").isDisabled(), true);
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();
