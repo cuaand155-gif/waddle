@@ -86,11 +86,15 @@ async function confirmedBookings(db, pageId, now) {
   return (result.body || []).map((row) => ({ start: row.start_at, end: row.end_at }));
 }
 
-/** Busy time from the owner's calendar links, cached briefly per URL. A failing feed is skipped, not fatal. */
+/**
+ * Busy time from the owner's calendar links, cached briefly per URL. A failing feed means the
+ * owner's times can't be checked, so no times are offered (see availability).
+ */
 async function feedBusy(urls, settings, now) {
   const from = now;
   const to = new Date(now.getTime() + (settings.windowDays + 1) * 24 * 3600 * 1000);
   const busy = [];
+  let failed = false;
   for (const raw of (urls || []).slice(0, 3)) {
     const { url } = normalizeFeedUrl(raw);
     if (!url) continue;
@@ -101,12 +105,13 @@ async function feedBusy(urls, settings, now) {
         blocks = parseIcs(await fetchFeed(url), { from, to });
         feedCache.set(url.href, { at: now.getTime(), blocks });
       } catch {
+        failed = true;
         continue;
       }
     }
     busy.push(...busyFromIcsBlocks(blocks, settings.timeZone));
   }
-  return busy;
+  return { busy, failed };
 }
 
 /** Busy time from the owner's Google Calendar, straight from Google. Empty when that isn't possible. */
@@ -116,15 +121,20 @@ async function googleBusy(db, page, settings, now) {
   return (await googleFreeBusy(db, page.owner_id, { from: now, to, timeoutMs: GOOGLE_TIMEOUT_MS })) || [];
 }
 
+// Shown to people booking. The owner's reconnect steps stay in the owner's app; nothing here names the calendar link.
+const UNAVAILABLE_MESSAGE = "Times can't be shown right now. Please try again later.";
+
 async function availability(db, page, now) {
   const settings = normalizeBookingSettings(page.settings);
   const published = Array.isArray(page.busy) ? page.busy : [];
-  const [bookings, fromFeeds, fromGoogle] = await Promise.all([
+  const [bookings, feeds, fromGoogle] = await Promise.all([
     confirmedBookings(db, page.id, now),
     feedBusy(page.ics_urls, settings, now),
     googleBusy(db, page, settings, now),
   ]);
-  return { settings, slots: openSlots(settings, { busy: [...published, ...fromFeeds, ...fromGoogle], bookings, now }) };
+  // A calendar link that fails means the owner's busy time is unknown: offer no times rather than times that may be taken.
+  if (feeds.failed) return { settings, slots: [], unavailable: true };
+  return { settings, slots: openSlots(settings, { busy: [...published, ...feeds.busy, ...fromGoogle], bookings, now }), unavailable: false };
 }
 
 const publicPage = (page, settings) => ({
@@ -207,7 +217,8 @@ async function book(db, payload, response, now) {
 
   const page = await loadPage(db, handle);
   if (!page) return send(response, 404, { error: "This booking link does not exist or is turned off." });
-  const { settings, slots } = await availability(db, page, now);
+  const { settings, slots, unavailable } = await availability(db, page, now);
+  if (unavailable) return send(response, 503, { error: UNAVAILABLE_MESSAGE, unavailable: true, slots: [] });
   const slot = slots.find((entry) => entry.start === start.toISOString());
   if (!slot) return send(response, 409, { error: "That time was just taken. Pick another one.", slots });
 
@@ -241,6 +252,7 @@ async function book(db, payload, response, now) {
   // 23P01 = the no-overlap constraint: someone else confirmed this time first.
   if (inserted.status === 409 || inserted.body?.code === "23P01") {
     const fresh = await availability(db, page, now);
+    if (fresh.unavailable) return send(response, 503, { error: UNAVAILABLE_MESSAGE, unavailable: true, slots: [] });
     return send(response, 409, { error: "That time was just taken. Pick another one.", slots: fresh.slots });
   }
   if (!inserted.ok || !Array.isArray(inserted.body) || !inserted.body[0]) throw new Error(`db-${inserted.status}`);
@@ -360,8 +372,8 @@ async function handle(request, response) {
     if (!handleName) return send(response, 400, { error: "That booking link is not valid." });
     const page = await loadPage(db, handleName);
     if (!page) return send(response, 404, { error: "This booking link does not exist or is turned off." });
-    const { settings, slots } = await availability(db, page, now);
-    return send(response, 200, { page: publicPage(page, settings), slots });
+    const { settings, slots, unavailable } = await availability(db, page, now);
+    return send(response, 200, { page: publicPage(page, settings), slots, ...(unavailable ? { unavailable: true, message: UNAVAILABLE_MESSAGE } : {}) });
   }
 
   const payload = readBody(request);
