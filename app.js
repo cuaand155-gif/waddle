@@ -196,6 +196,10 @@ const session = {
   // Which card covers the planner when it can't open: "signin", "join", "revoked" or "locked".
   gate: "signin",
   gateNote: "",
+  // A signed-in visitor who isn't in the group yet may join as themselves (the server's offer).
+  memberOffer: false,
+  // They chose "Join as a guest instead" on that step.
+  guestChoice: false,
 };
 
 /* Guest passes: the invite code from the link, and this browser's own random token. */
@@ -507,8 +511,13 @@ function renderSignInGate() {
   if (!gated) return;
   const gate = session.gate || "signin";
   const joining = gate === "join";
+  const who = memberName();
+  // Signed in and not in the group: the first step is the choice (member or guest), never a silent guest join.
+  const choosing = joining && session.memberOffer && Boolean(who) && !session.guestChoice;
   $("signInGate").dataset.gate = gate;
-  $("guestJoinForm").hidden = !joining;
+  $("memberJoin").hidden = !choosing;
+  $("guestJoinForm").hidden = !joining || choosing;
+  $("joinAsMember").textContent = `Join as ${who}`;
   $("gateSignIn").textContent = joining ? "Sign in to save and connect your calendar" : "Continue with Google";
   $("gateSignIn").classList.toggle("primary-button", !joining);
   $("gateSignIn").classList.toggle("outline-button", joining);
@@ -516,8 +525,10 @@ function renderSignInGate() {
   const name = session.joinName || friendlyGroupName();
   // Signed in but not a member of a locked group: signing in again won't help.
   const outsider = gate === "locked" && Boolean(ui.user);
-  $("gateSignIn").hidden = outsider;
-  $("gatePhone").hidden = outsider;
+  // Already signed in: a sign-in button would only repeat it.
+  const signedIn = Boolean(joining && session.memberOffer && ui.user);
+  $("gateSignIn").hidden = outsider || signedIn;
+  $("gatePhone").hidden = outsider || signedIn;
   $("gateTitle").textContent =
     outsider ? `${name} is only open to its members`
     : gate === "join" ? `Join ${name}`
@@ -526,6 +537,7 @@ function renderSignInGate() {
           : `Sign in to join ${friendlyGroupName()}`;
   $("gateCopy").textContent =
     outsider ? "You're signed in, but you're not in this group. Ask someone in it to add you."
+    : choosing ? "Join as yourself to be a member: your account is kept with your place in the group. Or join as a guest with just a name, which needs no account."
     : gate === "join" ? "Just add your name to mark when you're free, vote on a time and RSVP. No account needed."
       : gate === "revoked" ? "Ask whoever sent it for a new link. Already in the group? Sign in."
         : gate === "locked" ? "The group's owner only lets signed-in people in. Sign in with Google to join."
@@ -547,6 +559,10 @@ async function workspaceHeaders(token) {
 function closeGate(gate, note = "") {
   session.needsSignIn = true;
   session.guest = null;
+  if (gate !== "join") {
+    session.memberOffer = false;
+    session.guestChoice = false;
+  }
   session.gate = gate;
   session.gateNote = note;
   renderChrome();
@@ -573,8 +589,10 @@ async function loadWorkspace() {
     if (!response.ok) throw new Error(String(response.status));
     const payload = await response.json();
     if (payload.join) {
-      // A working invite link: they can come in with just a name.
+      // A working invite link: they can come in with just a name, or (signed in) as themselves.
       session.joinName = payload.join.name;
+      session.memberOffer = payload.join.memberOffer === true;
+      session.guestChoice = false;
       const removed = Boolean(pass?.token);
       if (removed) saveGuestPass({ invite: pass.invite });
       ui.workspaceLoaded = true;
@@ -634,6 +652,64 @@ function guestLockedOut(response, payload) {
   }
   closeGate(payload.locked ? "locked" : "revoked");
   return true;
+}
+
+/** The name a signed-in visitor joins under: the one they set, else their account's name. */
+function memberName() {
+  const name = profile.name || ui.user?.user_metadata?.full_name || ui.user?.user_metadata?.name || "";
+  return name.replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+/** A signed-in person joins as themselves: the server records their account id on the new row. */
+async function joinAsMember() {
+  const token = await accessToken();
+  const name = memberName();
+  if (!token || !name) {
+    showToast("Sign in to join as yourself.");
+    return;
+  }
+  const button = $("joinAsMember");
+  button.disabled = true;
+  try {
+    const pass = guestPass();
+    const response = await fetch(`/api/workspace?slug=${encodeURIComponent(session.slug)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: "member-join", name, invite: pass?.invite }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 403 && (payload.locked || payload.inviteRevoked)) {
+      closeGate(payload.locked ? "locked" : "revoked");
+      return;
+    }
+    if (!response.ok || !payload.member?.id) {
+      showToast(payload.error || "Couldn't join right now. Try again in a moment.");
+      return;
+    }
+    // Now a member: the guest pass is no longer needed, and the account is the way in.
+    saveGuestPass(null);
+    session.needsSignIn = false;
+    session.gate = "signin";
+    session.gateNote = "";
+    session.memberOffer = false;
+    session.guestChoice = false;
+    session.guest = null;
+    session.state = normalizeWorkspaceState(payload.state);
+    session.rev = payload.rev || null;
+    session.persisted = true;
+    session.offline = false;
+    writeJson(STORAGE.cache(session.slug), session.state);
+    renderSignInGate();
+    rememberMemberId(payload.member.id);
+    await ensureMembership();
+    render();
+    recordVisit();
+    showToast(`You're in as ${name}.`);
+  } catch {
+    showToast("Couldn't join right now. Try again in a moment.");
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function joinAsGuest(name) {
@@ -3503,6 +3579,13 @@ $("phoneCode").addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   event.preventDefault();
   verifyPhoneCode();
+});
+
+$("joinAsMember").addEventListener("click", joinAsMember);
+$("joinAsGuestInstead").addEventListener("click", () => {
+  session.guestChoice = true;
+  renderSignInGate();
+  $("guestName").focus();
 });
 
 $("guestJoinForm").addEventListener("submit", async (event) => {

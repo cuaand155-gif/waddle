@@ -2539,6 +2539,87 @@ describe("guests: invite links work without an account", () => {
     assert.match(await alexi.page.locator("#groupCalGrid").innerText(), /Dentist[\s\S]*Bloor St/);
   });
 
+  browserTest("a signed-in visitor is offered Join as themselves or Join as a guest instead, and joining as themselves makes them a member", { db: true }, async ({ page, go, open }) => {
+    await seedGroup();
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`, { app: false });
+    await jordan.page.locator("#memberJoin").waitFor();
+    assert.equal(await jordan.page.locator("#gateTitle").innerText(), "Join Book club");
+    assert.equal(await jordan.page.locator("#joinAsMember").innerText(), "Join as Jordan Lee");
+    assert.equal(await jordan.page.locator("#joinAsGuestInstead").isVisible(), true);
+    assert.equal(await jordan.page.locator("#guestJoinForm").isHidden(), true, "no name form until they pick a guest");
+    assert.equal(await jordan.page.locator("#gateSignIn").isHidden(), true, "already signed in: no sign-in button");
+    assert.equal(await jordan.page.locator(".main-content").isVisible(), false, "nothing of the group before the choice");
+
+    await jordan.page.locator("#joinAsMember").click();
+    await jordan.page.waitForFunction(() => document.querySelector("#signInGate").hidden);
+    await jordan.page.locator("#calendarGrid .slot").first().waitFor({ state: "attached", timeout: 10000 });
+    const row = (await db.group()).members.find((member) => member.userId === JORDAN);
+    assert.ok(row, "the server recorded Jordan's account on a member row");
+    assert.equal(row.name, "Jordan Lee");
+    assert.equal(row.guest, undefined, "a member, not a guest");
+    assert.equal((await db.group()).ownerId, ALEXI, "joining did not make Jordan the owner");
+    assert.match(await jordan.page.locator(".person-card.is-you").innerText(), /Jordan Lee/);
+    assert.equal(await jordan.page.locator("#guestBanner").isHidden(), true, "no guest banner for a member");
+
+    // Coming back, the group just opens: no join step again.
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`);
+    assert.equal(await jordan.page.locator("#signInGate").isHidden(), true);
+    assert.equal((await db.group()).members.filter((member) => member.userId === JORDAN).length, 1, "still one row");
+  });
+
+  browserTest("a signed-in visitor can join as a guest instead, with just a name", { db: true }, async ({ page, go, open }) => {
+    await seedGroup();
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`, { app: false });
+    await jordan.page.locator("#joinAsGuestInstead").click();
+    await jordan.page.locator("#guestJoinForm").waitFor();
+    assert.equal(await jordan.page.locator("#memberJoin").isHidden(), true);
+    await jordan.page.fill("#guestName", "Jordan");
+    await jordan.page.locator("#guestJoinForm button[type=submit]").click();
+    await jordan.page.locator("#guestBanner").waitFor();
+    assert.match(await jordan.page.locator("#guestBanner").innerText(), /You're in as Jordan/);
+    const row = (await db.group()).members.find((member) => member.name === "Jordan");
+    assert.equal(row.guest, true, "a guest row");
+    assert.equal(row.userId, undefined, "a guest has no account id");
+    assert.equal((await db.group()).members.some((member) => member.userId === JORDAN), false, "not a member");
+  });
+
+  browserTest("a signed-in member opens the group with no join step", { db: true }, async ({ page, go, open }) => {
+    await seedGroup();
+    const sam = await open({ signedIn: true, as: "sam" });
+    await sam.go(`/?w=${SLUG}&i=${CODE}`);
+    assert.equal(await sam.page.locator("#signInGate").isHidden(), true);
+    assert.equal(await sam.page.locator("#memberJoin").isHidden(), true);
+    assert.equal((await db.group()).members.length, 2, "nobody was added");
+  });
+
+  browserTest("a pending invite addressed to a signed-in person opens the group with no join step", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
+    // Known gap, not covered here: the claim write (PUT) is refused by planEditDenied
+    // (api/workspace.js), because a pending person is not yet a linked caller. This test
+    // only checks that such a person gets no join card.
+    const pending = detailedGroup();
+    delete pending.plan;
+    pending.members.push({ id: "m_jordan", name: "Jordan", email: "jordan@example.com", pending: true, coverage: null, busy: [], weekly: [] });
+    await seedGroup(pending);
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`);
+    assert.equal(await jordan.page.locator("#signInGate").isHidden(), true, "no join card for an invited person");
+    assert.equal(await jordan.page.locator("#memberJoin").isHidden(), true);
+    assert.equal((await db.group()).members.length, 3, "nobody new was added");
+  });
+
+  browserTest("a locked group offers a signed-in outsider no join choice", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
+    await seedGroup({ ...detailedGroup(), settings: { locked: true } });
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`, { app: false });
+    await jordan.page.locator("#signInGate").waitFor();
+    assert.match(await jordan.page.locator("#gateTitle").innerText(), /only open to its members/);
+    assert.equal(await jordan.page.locator("#memberJoin").isHidden(), true);
+    assert.equal(await jordan.page.locator("#guestJoinForm").isHidden(), true, "no guest form either");
+    assert.equal((await db.group()).members.length, 2, "the browser did not add itself");
+  });
+
   browserTest("turning the invite link off locks guests out and stops new ones; a new link works", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
     await seedGroup();
     await joinAs(page, go, "Casey");
