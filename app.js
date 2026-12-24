@@ -1765,6 +1765,7 @@ function planCardModel(plan) {
     // Only the person who made a plan, or the organizer, can edit or remove it.
     canManage: !session.guest && (session.slug === DEMO_SLUG || !session.state.ownerId || session.state.ownerId === ui.user?.id || plan.createdBy === memberId || session.state.members.find((entry) => entry.id === memberId)?.role === "organizer"),
     title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
+    leftNote: plan.leftNote ? leftNoteText(plan.leftNote) : "",
     timing: (occurrence
       ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
       : `${scope} with ${plan.audience}${repeats}`) + again,
@@ -1911,6 +1912,13 @@ function timeOptionsForPlan(plan, { all = false } = {}) {
     .map(([key, option]) => ({ ...option, voters: votes[key] || [] }))
     .sort((a, b) => b.voters.length - a.voters.length || a.start - b.start)
     .slice(0, all ? undefined : 5);
+}
+
+/** "Sam and Jo left, so their votes were removed." */
+function leftNoteText(note) {
+  const names = note.names || [];
+  const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] || "Someone";
+  return `${who} left, so their votes were removed.`;
 }
 
 function rsvpModel(plan, occurrence) {

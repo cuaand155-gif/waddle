@@ -2616,6 +2616,11 @@ describe("guests: invite links work without an account", () => {
     assert.ok(!JSON.stringify(after).includes(id), "no row, vote, RSVP or pass left");
     assert.deepEqual(after.plans[0].timeVotes[localAt(3, 18).toISOString()], ["m_alexi"]);
     assert.deepEqual(after.ideas[0].votes, ["m_alexi"]);
+    // The plan says why its counts moved, as saved and as shown after a reload.
+    assert.deepEqual(after.plans[0].leftNote?.names, ["Casey"], "the saved plan notes who left");
+    await alexi.go(`/?w=${SLUG}`);
+    await alexi.page.locator("#tentativeLeftNote").waitFor();
+    assert.match(await alexi.page.locator("#tentativeLeftNote").innerText(), /Casey left, so their votes were removed\./);
 
     // Casey's next change is refused and the page says why.
     await page.locator(".time-vote").first().click();

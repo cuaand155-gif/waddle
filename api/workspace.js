@@ -54,7 +54,7 @@ import { mergeMemberMemories, mergeStamps } from "../lib/together.js";
 import { mergeMemberPlaces } from "../lib/places.js";
 import { mergeMemberBill } from "../lib/split.js";
 import { mergeSomedayOrganizers, mergeSomedayProposals } from "../lib/someday.js";
-import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
+import { markDepartures, mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
 import { normalizeEmail } from "../lib/membership.js";
 import { insertRow, loadRow, saveIfUnchanged, updateRow } from "./_store.js";
 import { countMetric } from "./_metrics.js";
@@ -219,9 +219,13 @@ async function ownerAction(request, response, body, { url, key, slug }) {
       return { state: normalizeWorkspaceState({ ...stored, invite: freshInvite(), activity: [{ message: "New invite link made", at: new Date().toISOString() }, ...stored.activity] }), reply };
     }
     // guest-remove
-    const next = removeGuest(stored, String(body.memberId || ""));
+    const leavingId = String(body.memberId || "");
+    const next = removeGuest(stored, leavingId);
     if (!next) return { status: 404, body: { error: "That guest isn't in this group." } };
-    return { state: next, reply };
+    // Their votes go with them; the plans that had them say so (see lib/hangout-history.js).
+    const leaving = stored.members.find((entry) => entry.id === leavingId);
+    const plans = markDepartures(stored.plans, next.plans, leaving ? [{ id: leaving.id, name: leaving.name }] : []);
+    return { state: normalizeWorkspaceState({ ...next, plans }), reply };
   });
   return send(response, outcome.status, outcome.body);
 }
@@ -413,10 +417,12 @@ async function handle(request, response) {
   // member before saving. A group cannot be left with a stale manager id.
   let successorId = null;
   let departedIds = [];
+  let departedMembers = [];
   if (slug !== DEMO_SLUG) {
     const remaining = new Set(incoming.members.map((member) => member.id));
     const removed = stored.members.filter((member) => !remaining.has(member.id));
     departedIds = removed.map((member) => member.id);
+    departedMembers = removed.map((member) => ({ id: member.id, name: member.name }));
     if (removed.some((member) => member.userId !== authenticatedUser && !canManage(stored, authenticatedUser))) {
       return send(response, 403, { error: "Only a group manager can remove another member." });
     }
@@ -441,6 +447,8 @@ async function handle(request, response) {
   else if (incoming.members.some((member) => member.userId === authenticatedUser)) incoming.ownerId = authenticatedUser;
   else delete incoming.ownerId;
   incoming.removedMemberIds = stored.removedMemberIds || [];
+  // A plan says who left its votes behind; written here from the stored group, never taken from the save.
+  if (Array.isArray(incoming.plans)) incoming.plans = markDepartures(stored.plans, incoming.plans, departedMembers);
   // Everyone who has left keeps their share on the bills (lib/split.js); recorded here, from the stored group.
   const formerMemberIds = [...new Set([...(stored.formerMemberIds || []), ...departedIds])];
   if (formerMemberIds.length) incoming.formerMemberIds = formerMemberIds;
