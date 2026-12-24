@@ -878,3 +878,5 @@ dialog .inline-note{margin-top:12px}
   color: var(--muted, #6b6b6b);
   margin: 4px 0 0;
 }
+
+.member-join{display:grid;gap:10px;margin:0 0 6px}
