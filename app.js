@@ -1865,6 +1865,7 @@ function rsvpModel(plan, occurrence) {
     summary: [
       // A suggestion only: the group still picks the time (lib/quorum.js).
       quorumText(quorumStatus(plan, occurrence, session.state.members)),
+      plan.rsvp?.stale ? `${plan.rsvp.stale.yes} said yes to the earlier time. Check again.` : "",
       groups.yes.length ? `Going: ${names(groups.yes)}` : "",
       groups.maybe.length ? `Maybe: ${names(groups.maybe)}` : "",
       groups.no.length ? `Can’t: ${names(groups.no)}` : "",
