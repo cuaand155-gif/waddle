@@ -1518,6 +1518,25 @@ describe("plans", () => {
     await page.locator("#stylePicker").screenshot({ path: `${process.env.SHOTS || "/tmp/waddle-shots"}/look-picker-phone.png` });
   });
 
+  browserTest("week grid: the Today label sits under the date, inside its column", {}, async ({ page, go }) => {
+    await go("/");
+    await page.waitForTimeout(3500);
+    const boxes = await page.evaluate(() => {
+      const day = document.querySelector("#calendarGrid .day.today");
+      if (!day) return null;
+      const label = day.querySelector(":scope > span");
+      const date = day.querySelector("strong");
+      const dayBox = day.getBoundingClientRect();
+      const labelBox = label.getBoundingClientRect();
+      const dateBox = date.getBoundingClientRect();
+      return { position: getComputedStyle(label).position, below: labelBox.top >= dateBox.bottom - 1, inside: labelBox.top >= dayBox.top && labelBox.bottom <= dayBox.bottom + 1 };
+    });
+    assert.ok(boxes, "a Today column is shown");
+    assert.equal(boxes.position, "static", "the label is in the flow, not floating");
+    assert.ok(boxes.below, "the label is under the date");
+    assert.ok(boxes.inside, "the label stays inside its column");
+  });
+
   browserTest("best-time cards: pick one, see its window, and plan something right there", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("#nextWeek").click(); // every window next week is still ahead

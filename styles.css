@@ -806,3 +806,11 @@ section.free-now::-webkit-scrollbar{display:none}
 
 /* The Today label sits under the date, not on the header border */
 .day > span { position: static; display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: var(--purple); }
+
+/* Pass 2: the Today label sits under the date (this beats the older .day.today span rule) */
+.day.today > span { position: static; display: block; margin-top: 1px; font-size: 11px; font-weight: 700; line-height: 1.2; color: var(--purple); }
+/* Pass 2: the invite-by-link block has room above and between its parts */
+.friend-invite { display: grid; gap: 8px; margin-top: 18px; }
+.friend-invite .eyebrow { margin: 0; }
+/* Pass 2: the Today column has room for its label */
+.day.today { height: auto; min-height: 72px; padding-top: 8px; padding-bottom: 6px; }
