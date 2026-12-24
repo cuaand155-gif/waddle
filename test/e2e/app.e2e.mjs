@@ -367,6 +367,22 @@ describe("group view", () => {
     const column = page.locator(`#calendarGrid .slot[data-iso="${iso}"]:not(.mine-busy)`);
     await column.nth(2).scrollIntoViewIfNeeded();
     const last = await settledBox(column.nth(2));
+    // Only drag when the two start points really are the cells we mean: the page can still move a little
+    // (the grid redraws after the first load), and a drag that starts on the wrong cell paints the wrong hours.
+    const hitsCell = (box, locator) => page.evaluate(([x, y, iso, hour]) => {
+      const el = document.elementFromPoint(x, y)?.closest(".slot");
+      return Boolean(el && el.dataset.iso === iso && el.dataset.hour === String(hour));
+    }, [box.x + box.width / 2, box.y + box.height / 2, locator.iso, locator.hour]);
+    const startCell = { iso, hour: Number(await slots.nth(0).getAttribute("data-hour")) };
+    const endCell = { iso, hour: Number(await column.nth(2).getAttribute("data-hour")) };
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if ((await hitsCell(first, startCell)) && (await hitsCell(last, endCell))) break;
+      await page.waitForTimeout(100);
+      await slots.nth(0).scrollIntoViewIfNeeded();
+      await column.nth(2).scrollIntoViewIfNeeded();
+      Object.assign(first, await settledBox(slots.nth(0)));
+      Object.assign(last, await settledBox(column.nth(2)));
+    }
     await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 8 });
