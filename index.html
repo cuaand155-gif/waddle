@@ -197,6 +197,7 @@
               <div class="window-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg></div>
               <div><strong id="selectedWindowTitle"></strong><p id="selectedWindowDetail"></p></div>
               <button class="primary-button small member-only" id="planButton">Plan something <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+                                                               <button class="outline-button small member-only" id="watchNightButton" type="button">Import a movie night</button>
             </div>
             <div class="mine-actions" id="mineActions" hidden>
               <button class="outline-button" id="saveUsualWeek">Save as my usual week</button>
@@ -420,6 +421,16 @@
       <div class="dialog-actions">
         <button class="outline-button" type="button" id="tablematePickRead">Check it</button>
         <button class="primary-button" type="button" id="tablematePickAccept" disabled>Accept as the plan's place</button>
+      </div>
+    </dialog>
+    <dialog id="watchNightDialog">
+      <div class="dialog-header"><div><p class="eyebrow">CLOSING CREDITS</p><h2>Add a movie night?</h2></div><button type="button" class="close-dialog" commandfor="watchNightDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="dialog-copy">Choose the night file saved from Closing Credits. You'll see it first. Nothing is added until you press Add. Private notes never come in.</p>
+      <label class="field-label" for="watchNightFile">Night file (.json)</label>
+      <input class="text-input" type="file" id="watchNightFile" accept="application/json,.json" />
+      <p class="form-hint" id="watchNightPreviewText" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="primary-button" type="button" id="watchNightAdd" disabled>Add as a plan</button>
       </div>
     </dialog>
     <dialog id="peopleDialog">

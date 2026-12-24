@@ -38,6 +38,8 @@ const SHELL = [
   "/lib/food.js",
   "/lib/winner-accept.js",
   "/lib/winner-handoff.js",
+  "/lib/watch-night.js",
+  "/lib/watch-night-plan.js",
   "/lib/split.js",
   "/lib/planner.js",
   "/lib/presence.js",
