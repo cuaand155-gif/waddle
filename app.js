@@ -2379,11 +2379,24 @@ function noteIcsSync(url, ok, problem = "") {
   publishCalendarCheck();
 }
 
+/** A random id for this browser, kept in local storage; never shown to the group. */
+function thisDeviceId() {
+  let id = window.localStorage.getItem("gatherly-device-id");
+  if (!id) {
+    id = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    window.localStorage.setItem("gatherly-device-id", id);
+  }
+  return id;
+}
+
 /** Writes this person's calendar check onto their row, only when it changed. */
 async function publishCalendarCheck() {
   const mine = me();
   if (!mine || session.guest) return;
-  const next = calendarCheckFor(calendarSources);
+  const device = thisDeviceId();
+  const next = calendarCheckFor(calendarSources, device);
+  // Only the device that wrote a "not connected" check clears it: another device without that calendar must not.
+  if (!next && mine.calendarCheck && mine.calendarCheck.deviceId && mine.calendarCheck.deviceId !== device) return;
   if (JSON.stringify(mine.calendarCheck || null) === JSON.stringify(next)) return;
   await mutate((draft) => {
     const member = draft.members.find((entry) => entry.id === memberId);
@@ -3239,6 +3252,7 @@ $("calendarSources").addEventListener("click", async (event) => {
   }
   const [removed] = calendarSources.splice(index, 1);
   saveSources();
+  publishCalendarCheck();
   if (removed) {
     delete myEvents[removed.type === "google" ? "google" : `ics:${removed.url}`];
     if (removed.type === "google") {
@@ -6183,7 +6197,8 @@ function myBusyRanges(from, to) {
   ranges.push(...blockedEvents(sharing.blocked, from, to));
   const mine = me();
   if (mine) {
-    for (let day = new Date(from); day < to; day = addDays(day, 1)) ranges.push(...(busyBlocksFor(mine, day) || []));
+    // Known busy hours still block while the calendar is not connected (the check is ignored here).
+    for (let day = new Date(from); day < to; day = addDays(day, 1)) ranges.push(...(busyBlocksFor({ ...mine, calendarCheck: undefined }, day) || []));
   }
   return ranges;
 }
