@@ -1375,7 +1375,7 @@ function describeSlot(day, slot, cell) {
     );
   }
   if (cell.unknown.length) parts.push(`No times yet: ${cell.unknown.map((member) => member.name).join(", ")}`);
-  return `${when} — ${parts.join(" · ") || "nobody has shared times yet."}`;
+  return `${when}: ${parts.join(" · ") || "nobody has shared times yet."}`;
 }
 
 function renderSelectedWindow(week) {
