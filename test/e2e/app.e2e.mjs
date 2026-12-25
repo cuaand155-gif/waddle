@@ -303,6 +303,82 @@ describe("group view", () => {
     assert.match(await page.locator("#peopleGrid").innerText(), /\S/);
   });
 
+  browserTest("Tablemate pick: the owner pastes a pick, checks it, then Accept makes it the plan's place", {}, async ({ page, go }) => {
+    await go("/");
+    await planAndPick(page, { activity: "Dinner out", location: "" });
+    await page.reload();
+    await page.waitForSelector("#tablematePickButton");
+    await page.click("#tablematePickButton");
+    const pick = { format: "tablemate-winner", v: 1, placeId: "ov-noodle1", placeName: "Noodle House", decidedBy: "owner", yes: 3, going: 4 };
+    await page.fill("#tablematePickText", JSON.stringify(pick));
+    await page.click("#tablematePickRead");
+    assert.match(await page.locator("#tablematePickPreview").innerText(), /The group owner picked Noodle House\. 3 of 4 going/);
+    assert.equal(await page.locator("#tablematePickAccept").isDisabled(), false);
+    await page.click("#tablematePickAccept");
+    await page.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("Picked Noodle House"));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("gatherly-workspace:weekend-crew")).plans[0]);
+    assert.equal(saved.location, "Noodle House");
+    assert.equal(saved.places.find((place) => place.name === "Noodle House")?.source, "tablemate");
+  });
+
+  browserTest("Tablemate pick: junk is refused and Accept stays off", {}, async ({ page, go }) => {
+    await go("/");
+    await planAndPick(page, { activity: "Dinner out", location: "" });
+    await page.reload();
+    await page.click("#tablematePickButton");
+    await page.fill("#tablematePickText", '{"format":"tablemate-winner","v":1,"placeId":"ov-x","placeName":"X","decidedBy":"owner","yes":5,"going":2}');
+    await page.click("#tablematePickRead");
+    assert.match(await page.locator("#tablematePickPreview").innerText(), /can't be used/);
+    assert.equal(await page.locator("#tablematePickAccept").isDisabled(), true);
+  });
+  browserTest("movie night: a Closing Credits file is shown first, and only Add makes the plan", {}, async ({ page, go }) => {
+    await go("/");
+    const night = { app: "Closing Credits", format: "matinee.watch-night", version: 1, screening: { date: "2026-12-31", time: "19:30" }, ideas: [{ name: "Alien", year: 1979, votes: 3 }, { name: "Heat" }] };
+    await page.click("#watchNightButton");
+    assert.ok(await page.locator("#watchNightDialog[open]").count(), "the import dialog opens");
+    await page.setInputFiles("#watchNightFile", { name: "night.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(night)) });
+    assert.match(await page.locator("#watchNightPreviewText").innerText(), /Alien \(1979\): 3 votes/);
+    assert.equal(await page.locator("#watchNightAdd").isDisabled(), false);
+    await page.click("#watchNightAdd");
+    await page.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("Movie night added"));
+    assert.match(await page.locator("#tentativePlanSection").innerText(), /Movie night/);
+  });
+
+  browserTest("movie night: a file that is not a Closing Credits night is refused and Add stays off", {}, async ({ page, go }) => {
+    await go("/");
+    await page.click("#watchNightButton");
+    await page.setInputFiles("#watchNightFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"format":"tablemate-winner","v":1}') });
+    assert.match(await page.locator("#watchNightPreviewText").innerText(), /can't be used/);
+    assert.equal(await page.locator("#watchNightAdd").isDisabled(), true);
+  });
+  browserTest("Constellations file: the preview counts people and busy blocks, and adds nothing", {}, async ({ page, go }) => {
+    await go("/");
+    const file = { app: "constellations", version: 1, exportedAt: "2026-12-24T00:00:00.000Z", timeZone: "America/Toronto", people: [{ ref: "a1", busy: [{ start: "2026-12-26T14:00:00.000Z", end: "2026-12-26T15:00:00.000Z" }] }] };
+    await page.click("#constellationsButton");
+    await page.setInputFiles("#constellationsFile", { name: "export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+    assert.match(await page.locator("#constellationsPreviewText").innerText(), /1 person, 1 busy block, times in America\/Toronto\. Nothing has been added\./);
+  });
+
+  browserTest("Constellations file: a file with the wrong app name is refused", {}, async ({ page, go }) => {
+    await go("/");
+    await page.click("#constellationsButton");
+    await page.setInputFiles("#constellationsFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"app":"other","version":1}') });
+    assert.match(await page.locator("#constellationsPreviewText").innerText(), /can't be used/);
+  });
+
+  browserTest("Someday: an idea makes one plan, and the button then opens that plan", {}, async ({ page, go }) => {
+    await go("/");
+    await page.fill("#somedayInput", "Ramen crawl");
+    await page.press("#somedayInput", "Enter");
+    await page.waitForSelector("#somedayList [data-someday-plan]");
+    await page.click("#somedayList [data-someday-plan]");
+    await page.waitForSelector("#somedayList [data-someday-open-plan]");
+    assert.equal(await page.locator("#somedayList [data-someday-plan]").count(), 0, "no second Make a plan");
+    assert.match(await page.locator("#tentativePlanSection").innerText(), /Ramen crawl/);
+    await page.click("#somedayList [data-someday-open-plan]");
+    assert.match(await page.locator("#toast").textContent(), /Opened the plan\./);
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();

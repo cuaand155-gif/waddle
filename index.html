@@ -148,6 +148,9 @@
             <div id="planTabsRoot"></div>
             <div id="planCardRoot"></div>
             <div id="foodRoot"></div>
+            <div class="tablemate-pick-row" id="tablematePickRow" hidden>
+              <button class="outline-button small" id="tablematePickButton" type="button">Paste a Tablemate pick</button>
+            </div>
             <div id="billRoot"></div>
           </section>
 
@@ -194,6 +197,8 @@
               <div class="window-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg></div>
               <div><strong id="selectedWindowTitle"></strong><p id="selectedWindowDetail"></p></div>
               <button class="primary-button small member-only" id="planButton">Plan something <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+                                                               <button class="outline-button small member-only" id="watchNightButton" type="button">Import a movie night</button>
+                                                               <button class="outline-button small member-only" id="constellationsButton" type="button">Preview Constellations file</button>
             </div>
             <div class="mine-actions" id="mineActions" hidden>
               <button class="outline-button" id="saveUsualWeek">Save as my usual week</button>
@@ -408,6 +413,34 @@
       </form>
     </dialog>
 
+    <dialog id="tablematePickDialog">
+      <div class="dialog-header"><div><p class="eyebrow">TABLEMATE</p><h2>Use the group's pick?</h2></div><button type="button" class="close-dialog" commandfor="tablematePickDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="dialog-copy">Paste the pick Tablemate sent. It only becomes this plan's place after you accept. No time or RSVP changes.</p>
+      <label class="field-label" for="tablematePickText">Pick from Tablemate</label>
+      <textarea class="text-input" id="tablematePickText" rows="4" maxlength="4096" placeholder='{"format":"tablemate-winner","v":1,...}'></textarea>
+      <p class="form-hint" id="tablematePickPreview" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="outline-button" type="button" id="tablematePickRead">Check it</button>
+        <button class="primary-button" type="button" id="tablematePickAccept" disabled>Accept as the plan's place</button>
+      </div>
+    </dialog>
+    <dialog id="watchNightDialog">
+      <div class="dialog-header"><div><p class="eyebrow">CLOSING CREDITS</p><h2>Add a movie night?</h2></div><button type="button" class="close-dialog" commandfor="watchNightDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="dialog-copy">Choose the night file saved from Closing Credits. You'll see it first. Nothing is added until you press Add. Private notes never come in.</p>
+      <label class="field-label" for="watchNightFile">Night file (.json)</label>
+      <input class="text-input" type="file" id="watchNightFile" accept="application/json,.json" />
+      <p class="form-hint" id="watchNightPreviewText" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="primary-button" type="button" id="watchNightAdd" disabled>Add as a plan</button>
+      </div>
+    </dialog>
+    <dialog id="constellationsDialog">
+      <div class="dialog-header"><div><p class="eyebrow">CONSTELLATIONS</p><h2>Preview a shared availability file</h2></div><button type="button" class="close-dialog" commandfor="constellationsDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p class="dialog-copy">Choose a file exported from Constellations. Waddle shows what it holds. Nothing is added: busy times are not yet matched to your groups.</p>
+      <label class="field-label" for="constellationsFile">Export file (.json)</label>
+      <input class="text-input" type="file" id="constellationsFile" accept="application/json,.json" />
+      <p class="form-hint" id="constellationsPreviewText" aria-live="polite"></p>
+    </dialog>
     <dialog id="peopleDialog">
       <div class="dialog-header"><div><p class="eyebrow">YOUR CIRCLE</p><h2>Friends and groups</h2></div><button type="button" class="close-dialog" commandfor="peopleDialog" command="close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <p class="dialog-copy">Share the link so friends can add their own times, or add a placeholder for someone you’ll chase later.</p>

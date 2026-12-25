@@ -81,10 +81,16 @@ import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
+import { linkSomedayPlan, planFromSomeday } from "./lib/someday-plan.js";
 import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
+import { readWatchNightText, watchNightPreview } from "./lib/watch-night.js";
+import { planFromWatchNight } from "./lib/watch-night-plan.js";
+import { readConstellationsText, previewConstellationsImport } from "./lib/constellations-import.js";
 import { PLACE_LIMITS, addPlace, combinedPick, normalizeDecideBy, pickPlace, placeId, removePlace, suggestBestPlace, togglePlaceVote } from "./lib/places.js";
+import { readWinnerHandoffText } from "./lib/winner-handoff.js";
+import { acceptWinner, winnerCardText } from "./lib/winner-accept.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
 import { MEMORY_TEXT, addMemoryTo, mergeStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
@@ -1375,7 +1381,7 @@ function describeSlot(day, slot, cell) {
     );
   }
   if (cell.unknown.length) parts.push(`No times yet: ${cell.unknown.map((member) => member.name).join(", ")}`);
-  return `${when} — ${parts.join(" · ") || "nobody has shared times yet."}`;
+  return `${when}: ${parts.join(" · ") || "nobody has shared times yet."}`;
 }
 
 function renderSelectedWindow(week) {
@@ -1443,6 +1449,7 @@ function renderSomeday() {
         const actions = session.guest
           ? ""
           : `<button type="button" data-someday-vote="${escapeAttribute(item.id)}" aria-pressed="${voted}">${voted ? "Voted" : "Vote"} · ${count}</button>` +
+            (item.planId ? `<button type="button" data-someday-open-plan="${escapeAttribute(item.id)}">Open plan</button>` : item.doneAt ? "" : `<button type="button" data-someday-plan="${escapeAttribute(item.id)}">Make a plan</button>`) +
             (item.doneAt ? `<button type="button" data-someday-reopen="${escapeAttribute(item.id)}">Reopen</button>` : `<button type="button" data-someday-done="${escapeAttribute(item.id)}">Done</button>`) +
             (canArchive ? `<button type="button" class="quiet" data-someday-archive="${escapeAttribute(item.id)}">Archive</button>` : "");
         const kindLabel = BUCKET_KINDS.find((kind) => kind.key === item.kind)?.label || "";
@@ -1476,7 +1483,7 @@ $("somedayForm").addEventListener("submit", async (event) => {
 $("somedayList").addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button || !somedayEnabled() || session.guest) return;
-  const { somedayVote, somedayDone, somedayReopen, somedayArchive, somedayEvidence } = button.dataset;
+  const { somedayVote, somedayDone, somedayReopen, somedayArchive, somedayEvidence, somedayPlan, somedayOpenPlan } = button.dataset;
   if (somedayEvidence) {
     const input = $("somedayList").querySelector(`[data-someday-evidence-for="${CSS.escape(somedayEvidence)}"]`);
     const text = input ? input.value : "";
@@ -1485,6 +1492,42 @@ $("somedayList").addEventListener("click", async (event) => {
     }, { note: "Someday how it went" });
     renderSomeday();
     showToast(text.trim() ? "Saved how it went." : "Cleared how it went.");
+  } else if (somedayPlan) {
+    // One idea makes one plan: a second press just opens the plan it already has.
+    const newId = createId("plan");
+    let linkedId = "";
+    let error = "";
+    await mutate((draft) => {
+      const result = linkSomedayPlan(draft.someday || [], somedayPlan, newId);
+      if (result.error) {
+        error = result.error;
+        return;
+      }
+      if (result.created && (draft.plans || []).length >= LIMITS.plans) {
+        error = `You already have ${LIMITS.plans} plans. Remove one first.`;
+        return;
+      }
+      draft.someday = result.list;
+      linkedId = result.planId;
+      if (result.created) {
+        const idea = result.list.find((item) => item.id === somedayPlan);
+        draft.plans = [...(draft.plans || []), planFromSomeday(idea, { id: newId, memberId, audience: session.state.name })];
+      }
+    }, { note: "Someday plan" });
+    if (error) showToast(error);
+    else {
+      ui.planId = linkedId;
+      renderPlan();
+      renderSomeday();
+      showToast("Plan made from this idea.");
+    }
+  } else if (somedayOpenPlan) {
+    const idea = (session.state.someday || []).find((item) => item.id === somedayOpenPlan);
+    if (idea?.planId && planIn(session.state, idea.planId)) {
+      ui.planId = idea.planId;
+      renderPlan();
+      showToast("Opened the plan.");
+    } else showToast("That plan is gone.");
   } else if (somedayVote) {
     await mutate((draft) => {
       draft.someday = toggleSomedayVote(draft.someday || [], somedayVote, memberId);
@@ -1572,6 +1615,7 @@ function publishSnapshot(current = currentPlan()) {
 function renderPlan() {
   const plan = currentPlan();
   $("tentativePlanSection").hidden = !plan;
+  syncTablematePickRow(plan);
   publishSnapshot(plan || null);
 }
 
@@ -3811,6 +3855,94 @@ provide("pickPlace", async (id) => {
     name = next.location;
   });
   showToast(id ? `Picked ${name}.` : "Place cleared.");
+});
+
+// Tablemate pick (lib/winner-accept.js): only the plan's owner sees the button; nothing is added until Accept.
+let pendingWinner = null;
+function syncTablematePickRow(plan) {
+  const row = document.getElementById("tablematePickRow");
+  if (row) row.hidden = !plan || session.guest || plan.createdBy !== memberId;
+}
+$("tablematePickButton").addEventListener("click", () => {
+  pendingWinner = null;
+  $("tablematePickText").value = "";
+  $("tablematePickPreview").textContent = "";
+  $("tablematePickAccept").disabled = true;
+  openDialog($("tablematePickDialog"));
+});
+$("tablematePickRead").addEventListener("click", () => {
+  const result = readWinnerHandoffText($("tablematePickText").value);
+  pendingWinner = result.ok ? result.handoff : null;
+  $("tablematePickPreview").textContent = result.ok ? winnerCardText(result.handoff) : `That pick can't be used: ${result.error}.`;
+  $("tablematePickAccept").disabled = !result.ok;
+});
+$("tablematePickAccept").addEventListener("click", async () => {
+  if (!pendingWinner) return;
+  const handoff = pendingWinner;
+  const planId = currentPlan()?.id;
+  let error = "";
+  await mutate((draft) => {
+    const plan = planIn(draft, planId);
+    if (!plan) return;
+    const result = acceptWinner(plan, handoff, { memberId, isOwner: plan.createdBy === memberId });
+    error = result.error;
+    if (error) return;
+    Object.keys(plan).forEach((key) => delete plan[key]);
+    Object.assign(plan, result.plan);
+  });
+  pendingWinner = null;
+  $("tablematePickDialog").close();
+  showToast(error || `Picked ${handoff.placeName} from Tablemate.`);
+});
+// Closing Credits movie night (lib/watch-night.js): shown first; the plan is added only on Add.
+let pendingNight = null;
+$("watchNightButton").addEventListener("click", () => {
+  pendingNight = null;
+  $("watchNightFile").value = "";
+  $("watchNightPreviewText").textContent = "";
+  $("watchNightAdd").disabled = true;
+  openDialog($("watchNightDialog"));
+});
+$("watchNightFile").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const result = file.size > 16 * 1024 ? { ok: false, error: "the file is too large" } : readWatchNightText(await file.text());
+  pendingNight = result.ok ? result.night : null;
+  $("watchNightPreviewText").textContent = result.ok ? watchNightPreview(result.night).join(" · ") : `That file can't be used: ${result.error}.`;
+  $("watchNightAdd").disabled = !result.ok;
+});
+$("watchNightAdd").addEventListener("click", async () => {
+  if (!pendingNight || session.guest) return;
+  const id = createId("plan");
+  const plan = planFromWatchNight(pendingNight, { id, memberId, audience: session.state.name, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, now: new Date() });
+  pendingNight = null;
+  if (!plan) return showToast("That night has no valid date.");
+  if ((session.state.plans || []).length >= LIMITS.plans) return showToast(`You already have ${LIMITS.plans} plans. Remove one first.`);
+  ui.planId = id;
+  const saved = await mutate((draft) => {
+    draft.plans = [...(draft.plans || []), plan];
+  });
+  $("watchNightDialog").close();
+  showToast(planIn(session.state, id) ? "Movie night added. Vote on a film." : "Could not save that night.");
+});
+// Constellations file (lib/constellations-import.js): preview only. Matching busy times to groups is not built yet.
+$("constellationsButton").addEventListener("click", () => {
+  $("constellationsFile").value = "";
+  $("constellationsPreviewText").textContent = "";
+  openDialog($("constellationsDialog"));
+});
+$("constellationsFile").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const result = readConstellationsText(await file.text());
+  if (!result.ok) {
+    $("constellationsPreviewText").textContent = `That file can't be used: ${result.error}.`;
+    return;
+  }
+  const summary = previewConstellationsImport(result);
+  const people = `${summary.people} ${summary.people === 1 ? "person" : "people"}`;
+  const blocks = `${summary.blocks} busy ${summary.blocks === 1 ? "block" : "blocks"}`;
+  $("constellationsPreviewText").textContent = `${people}, ${blocks}, times in ${summary.timeZone}. Nothing has been added.`;
 });
 
 provide("voteTime", async (key) => {
