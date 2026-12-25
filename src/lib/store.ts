@@ -30,7 +30,12 @@ export interface PlanCardModel {
     combined: string;
     decideBy: string;
   };
-  rsvp: { mine: "yes" | "maybe" | "no" | null; summary: string } | null;
+  rsvp: {
+    mine: "yes" | "maybe" | "no" | null;
+    summary: string;
+    note: string;
+    reasons: { name: string; answer: "maybe" | "no"; note: string }[];
+  } | null;
   calendar: { googleUrl: string; google: boolean; ics: boolean; note: string } | null;
   canComment: boolean;
   comments: { id: string; mine: boolean; name: string; initials: string; palette: string; when: string; text: string }[];
@@ -104,7 +109,7 @@ export const actions = {
   voteTime: (key: string) => act("voteTime", key),
   pickTime: (start: number, end: number) => act("pickTime", start, end),
   suggestTime: (day: string, from: string) => act("suggestTime", day, from) as Promise<boolean> | undefined,
-  rsvp: (answer: "yes" | "maybe" | "no") => act("rsvp", answer),
+  rsvp: (answer: "yes" | "maybe" | "no", note?: string) => act("rsvp", answer, note),
   saveBill: (fields: { totalCents: number; tipCents: number; taxCents: number; paidBy: string; splitWith: string[]; paidUp: string[] }) =>
     act("saveBill", fields) as Promise<boolean> | undefined,
   clearBill: () => act("clearBill"),

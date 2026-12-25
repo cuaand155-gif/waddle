@@ -432,6 +432,26 @@ describe("group view", () => {
     assert.match(await page.locator("#tentativePlanSection").innerText(), /week/i, "the plan repeats weekly");
   });
 
+  browserTest("RSVP: a maybe can carry a short reason the group can read", {}, async ({ page, go }) => {
+    await go("/");
+    await page.locator("[data-plan-idea]").first().click();
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.locator(".time-option").first().waitFor();
+    await page.locator(".time-vote").first().click();
+    await page.locator(".time-option [data-window]").first().click();
+    await page.locator('[data-rsvp="maybe"]').waitFor();
+    await page.locator('[data-rsvp="maybe"]').click();
+    await page.waitForFunction(() => /Maybe: You/.test(document.querySelector("#rsvpSummary")?.textContent || ""));
+    await page.locator(".rsvp-reason input[name=reason]").fill("can come after 8   ");
+    await page.locator(".rsvp-reason button[type=submit]").click();
+    await page.locator(".rsvp-reasons li", { hasText: "can come after 8" }).waitFor();
+    assert.match(await page.locator(".rsvp-reasons").innerText(), /You maybe: can come after 8/);
+    await page.locator('[data-rsvp="yes"]').click();
+    await page.waitForFunction(() => /Going: You/.test(document.querySelector("#rsvpSummary")?.textContent || ""));
+    assert.equal(await page.locator(".rsvp-reasons").count(), 0, "a yes drops the reason");
+  });
+
   browserTest("RSVP: moving the plan's time says who should check again", {}, async ({ page, go }) => {
     await go("/");
     await page.locator("[data-plan-idea]").first().click();
