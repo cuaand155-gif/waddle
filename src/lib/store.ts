@@ -10,6 +10,7 @@ export interface PlanCardModel {
   canManage: boolean;
   title: string;
   timing: string;
+  leftNote: string;
   badge: string;
   label: string;
   eyebrow: string;

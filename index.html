@@ -64,6 +64,10 @@
           <p class="eyebrow" id="gateEyebrow">YOU'RE INVITED</p>
           <h1 id="gateTitle">Sign in to join this group</h1>
           <p id="gateCopy">Groups share when people are free, so only signed-in people can open them. It's free and takes one tap with Google.</p>
+          <div class="member-join" id="memberJoin" hidden>
+            <button class="primary-button full" type="button" id="joinAsMember">Join as you</button>
+            <button class="outline-button full" type="button" id="joinAsGuestInstead">Join as a guest instead</button>
+          </div>
           <form class="guest-join" id="guestJoinForm" hidden>
             <label class="field-label" for="guestName">Your name</label>
             <input class="text-input" id="guestName" name="name" autocomplete="given-name" placeholder="Your first name" required maxlength="60" />

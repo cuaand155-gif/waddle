@@ -17,6 +17,9 @@
 //     answer is only { join: { name } } so they can enter a name; with a valid
 //     one (X-Waddle-Guest: <token>) it is the guest view from lib/guests.js:
 //     busy/free and the plan, never event names, places, emails or secrets.
+//     A signed-in visitor who is not in the group yet also gets
+//     join.memberOffer: true, so the page can offer "Join as <name>" (a member)
+//     or "Join as a guest instead". Locked groups never get that offer.
 //   * Neither: 401 with signIn:true and nothing about the group, not even
 //     whether it exists. The demo stays open so people can try the app.
 //
@@ -24,6 +27,9 @@
 // server applies to their own row and votes only:
 //   { action: "guest-join",   invite, token, name, memberId? }
 //   { action: "guest-update", invite, token, self?, timeVotes?, rsvp?, ideaVotes?, comments? }
+// A signed-in person who is not in the group joins as themselves through the
+// invite link (their account id is recorded; a locked group refuses them):
+//   { action: "member-join", invite, name }   (Authorization: Bearer <token>)
 // Owners (signed in) manage the link and guests:
 //   { action: "invite-revoke" } | { action: "invite-renew" } | { action: "guest-remove", memberId }
 //
@@ -32,7 +38,7 @@
 // 409 with the current state instead of silently overwriting each other.
 // Actions do the same compare-and-swap and simply retry.
 
-import { createDemoState, normalizeWorkspaceState, slugify, stateTooLarge, LIMITS } from "../lib/planner.js";
+import { LIMITS, createDemoState, createId, normalizeWorkspaceState, slugify, stateTooLarge } from "../lib/planner.js";
 import { DEMO_SLUG, placeholderName } from "../lib/checklist.js";
 import {
   GUEST_LIMITS,
@@ -53,8 +59,9 @@ import { mergeMemberComments } from "../lib/hangout.js";
 import { mergeMemberMemories, mergeStamps } from "../lib/together.js";
 import { mergeMemberPlaces } from "../lib/places.js";
 import { mergeMemberBill } from "../lib/split.js";
-import { mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
-import { normalizeEmail } from "../lib/membership.js";
+import { mergeSomedayOrganizers, mergeSomedayProposals } from "../lib/someday.js";
+import { markDepartures, mergeMemberRsvp, recordHangouts } from "../lib/hangout-history.js";
+import { joinAsAccount, normalizeEmail, resolveMembership } from "../lib/membership.js";
 import { insertRow, loadRow, saveIfUnchanged, updateRow } from "./_store.js";
 import { countMetric } from "./_metrics.js";
 
@@ -145,7 +152,7 @@ const LOCKED_ANSWER = { error: "This group is only open to its members.", locked
 /* ---------------------------------------------------------------- guests */
 
 /** The first thing a guest's browser asks: may I join, or who am I here? */
-async function guestRead(response, { url, key, slug, invite, token }) {
+async function guestRead(response, { url, key, slug, invite, token, signedIn = false }) {
   const { row, error } = await loadRow(url, key, slug);
   if (error) return send(response, 502, { error: "Unable to load workspace", detail: error });
   const stored = row ? normalizeWorkspaceState(row.state) : null;
@@ -159,7 +166,8 @@ async function guestRead(response, { url, key, slug, invite, token }) {
   const memberId = await guestForToken(stored, token);
   if (!memberId) {
     await countMetric("invites_opened");
-    return send(response, 200, { slug, join: { name: stored.name, people: stored.members.length, full: stored.members.length >= LIMITS.members }, persisted: true });
+    const join = { name: stored.name, people: stored.members.length, full: stored.members.length >= LIMITS.members, ...(signedIn ? { memberOffer: true } : {}) };
+    return send(response, 200, { slug, join, persisted: true });
   }
   return send(response, 200, { slug, guest: { memberId }, managerless: canClaimManager(stored, memberId), state: guestView(stored), rev: row.updated_at, persisted: true });
 }
@@ -204,6 +212,40 @@ async function guestAction(response, body, { url, key, slug }) {
   return send(response, outcome.status === 200 && action === "guest-join" && joinedId ? 201 : outcome.status, outcome.body);
 }
 
+/**
+ * A signed-in person joins as themselves. The invite code must be live. A
+ * locked group admits only the people lockedOut() lets in (members and pending
+ * invites), so a browser can never add itself to one. A new member is counted
+ * against the same hourly join limit as guests, and the group's size limit applies.
+ */
+async function memberJoin(request, response, body, { url, key, slug }) {
+  const account = await accountFromToken(url, key, bearer(request));
+  if (!account) return send(response, 401, { error: "Sign in to join as yourself.", signIn: true });
+  const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim() : "";
+  if (!name) return send(response, 400, { error: "Add your name to join." });
+  if (name.length > GUEST_LIMITS.name) return send(response, 400, { error: "That name is too long." });
+  let created = false;
+  const outcome = await updateRow(url, key, slug, async (stored) => {
+    if (!inviteIsLive(stored, body.invite)) return { status: 403, body: { error: "This invite link doesn't work any more.", inviteRevoked: true, signIn: true } };
+    if (stored.settings.locked && !mayOpenLocked(stored, account)) return { status: 403, body: { ...LOCKED_ANSWER, error: "This group only lets signed-in members in.", signIn: true } };
+    const plan = resolveMembership({ members: stored.members, localMemberId: null, user: account });
+    if (plan.action === "reuse") {
+      return { state: null, reply: (state, rev) => ({ slug, member: { id: plan.id }, state: memberView(state), rev, persisted: true }) };
+    }
+    let base = stored;
+    if (plan.action === "create") {
+      if (stored.members.length >= LIMITS.members) return { status: 409, body: { error: "This group is full." } };
+      const joins = countWrite(stored.invite.joins, Date.now(), { limit: GUEST_LIMITS.joins, windowMs: GUEST_LIMITS.joinWindowMs });
+      if (!joins) return { status: 429, body: { error: "Lots of people just joined. Try again in a little while." } };
+      base = { ...stored, invite: { ...stored.invite, joins } };
+      created = true;
+    }
+    const added = joinAsAccount(base, { user: account, name, createId: () => createId("member") });
+    return { state: added.state, reply: (state, rev) => ({ slug, member: { id: added.memberId }, state: memberView(state), rev, persisted: true }) };
+  });
+  return send(response, outcome.status === 200 && created ? 201 : outcome.status, outcome.body);
+}
+
 async function ownerAction(request, response, body, { url, key, slug }) {
   const userId = await userFromToken(url, key, bearer(request));
   if (!userId) return send(response, 401, { error: "Sign in first.", signIn: true });
@@ -218,9 +260,13 @@ async function ownerAction(request, response, body, { url, key, slug }) {
       return { state: normalizeWorkspaceState({ ...stored, invite: freshInvite(), activity: [{ message: "New invite link made", at: new Date().toISOString() }, ...stored.activity] }), reply };
     }
     // guest-remove
-    const next = removeGuest(stored, String(body.memberId || ""));
+    const leavingId = String(body.memberId || "");
+    const next = removeGuest(stored, leavingId);
     if (!next) return { status: 404, body: { error: "That guest isn't in this group." } };
-    return { state: next, reply };
+    // Their votes go with them; the plans that had them say so (see lib/hangout-history.js).
+    const leaving = stored.members.find((entry) => entry.id === leavingId);
+    const plans = markDepartures(stored.plans, next.plans, leaving ? [{ id: leaving.id, name: leaving.name }] : []);
+    return { state: normalizeWorkspaceState({ ...next, plans }), reply };
   });
   return send(response, outcome.status, outcome.body);
 }
@@ -264,6 +310,7 @@ async function handleAction(request, response, settings, slug) {
   if (slug === DEMO_SLUG) return send(response, 400, { error: "The demo group has no invite link." });
   const context = { ...settings, slug };
   if (body.action === "guest-join" || body.action === "guest-update") return guestAction(response, body, context);
+  if (body.action === "member-join") return memberJoin(request, response, body, context);
   if (body.action === "manager-claim") return claimManager(request, response, body, context);
   if (["invite-revoke", "invite-renew", "guest-remove"].includes(body.action)) return ownerAction(request, response, body, context);
   return send(response, 400, { error: "Unknown action." });
@@ -323,7 +370,7 @@ async function handle(request, response) {
     authenticatedUser = await userFromToken(url, key, bearer(request));
     if (!authenticatedUser) {
       const invite = header(request, "x-waddle-invite");
-      if (invite && request.method === "GET") return guestRead(response, { url, key, slug, invite, token: header(request, "x-waddle-guest") });
+      if (invite && request.method === "GET") return guestRead(response, { url, key, slug, invite, token: header(request, "x-waddle-guest"), signedIn: false });
       return send(response, 401, { error: "Sign in to open this group.", signIn: true });
     }
   }
@@ -336,7 +383,7 @@ async function handle(request, response) {
       if (slug !== DEMO_SLUG && (await lockedOut(url, key, request, stored, authenticatedUser))) {
         const invite = header(request, "x-waddle-invite");
         if (!stored.settings.locked && inviteIsLive(stored, invite)) {
-          return guestRead(response, { url, key, slug, invite, token: header(request, "x-waddle-guest") });
+          return guestRead(response, { url, key, slug, invite, token: header(request, "x-waddle-guest"), signedIn: true });
         }
         return send(response, 403, LOCKED_ANSWER);
       }
@@ -412,10 +459,12 @@ async function handle(request, response) {
   // member before saving. A group cannot be left with a stale manager id.
   let successorId = null;
   let departedIds = [];
+  let departedMembers = [];
   if (slug !== DEMO_SLUG) {
     const remaining = new Set(incoming.members.map((member) => member.id));
     const removed = stored.members.filter((member) => !remaining.has(member.id));
     departedIds = removed.map((member) => member.id);
+    departedMembers = removed.map((member) => ({ id: member.id, name: member.name }));
     if (removed.some((member) => member.userId !== authenticatedUser && !canManage(stored, authenticatedUser))) {
       return send(response, 403, { error: "Only a group manager can remove another member." });
     }
@@ -440,6 +489,8 @@ async function handle(request, response) {
   else if (incoming.members.some((member) => member.userId === authenticatedUser)) incoming.ownerId = authenticatedUser;
   else delete incoming.ownerId;
   incoming.removedMemberIds = stored.removedMemberIds || [];
+  // A plan says who left its votes behind; written here from the stored group, never taken from the save.
+  if (Array.isArray(incoming.plans)) incoming.plans = markDepartures(stored.plans, incoming.plans, departedMembers);
   // Everyone who has left keeps their share on the bills (lib/split.js); recorded here, from the stored group.
   const formerMemberIds = [...new Set([...(stored.formerMemberIds || []), ...departedIds])];
   if (formerMemberIds.length) incoming.formerMemberIds = formerMemberIds;
@@ -486,6 +537,13 @@ async function handle(request, response) {
   if (!sentSomeday) {
     if (stored.someday) incoming.someday = stored.someday;
     else delete incoming.someday;
+  } else if (Array.isArray(incoming.someday)) {
+    // Only an organizer or the owner can change an item's organizer (lib/someday.js).
+    const organizing = canOrganize(stored, authenticatedUser);
+    incoming.someday = mergeSomedayOrganizers(stored.someday, incoming.someday, organizing);
+    // Suggested changes: members add their own; organizers and the owner decide them (lib/someday.js).
+    const callerId = stored.members.find((member) => member.userId === authenticatedUser)?.id || null;
+    incoming.someday = mergeSomedayProposals(stored.someday, incoming.someday, organizing, callerId);
   }
 
   // Together: a member's save changes only their own passport memories; everyone

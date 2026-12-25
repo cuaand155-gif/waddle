@@ -41,10 +41,11 @@ import { createFriendStore, describeParty, partitionRequests, profileIdsFor, rec
 import { BLOCK_PRESETS, DAY_NAMES, addRule, blockedBlocksOn, blockedEvents, describeRule, removeRule, rulesForGroup } from "./lib/blocked.js";
 import { formatPhone, normalizePhone } from "./lib/phone.js";
 import { HOURS_LIMIT_STORAGE, cleanHoursLimit, cutWindows, hoursLimitBusy } from "./lib/hours-limit.js";
-import { completedTogether, recordHangouts } from "./lib/hangout-history.js";
+import { completedTogether, mergeMemberRsvp, recordHangouts } from "./lib/hangout-history.js";
 import { buildPlanIcs, googleCalendarUrl, planUid } from "./lib/calendar-export.js";
 import { forgetGroup, isPairSlug, mergeGroups, newGroupSlug, pairSlug, rememberGroup, renameGroup } from "./lib/groups.js";
 import { dueForSync, sameBusy } from "./lib/sync.js";
+import { calendarCheckFor, calendarCheckLabel, calendarCheckDetail, isNotConnected } from "./lib/calendar-health.js";
 import { IDEA_PHOTO_HEIGHT, IDEA_PHOTO_MAX_LENGTH, IDEA_PHOTO_WIDTH, coverCrop, isSafeImageDataUrl, squareCrop } from "./lib/avatar.js";
 import { PALETTES, normalizePalette } from "./lib/palettes.js";
 import {
@@ -83,7 +84,7 @@ import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/st
 import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, pushUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
 import { linkSomedayPlan, planFromSomeday } from "./lib/someday-plan.js";
-import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, markSomedayDone, normalizeSomeday, rankSomeday, reopenSomeday, toggleSomedayVote } from "./lib/someday.js";
+import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, decideSomedayProposal, markSomedayDone, normalizeSomeday, proposeSomedayChange, rankSomeday, reopenSomeday, setSomedayOrganizer, toggleSomedayVote } from "./lib/someday.js";
 import { flagOn } from "./lib/flags.js";
 import { addFoodPicks, foodBlendId, groupPickCall, groupShortlistCall, linkedPlacesCall, foodPicksFromRows, foodPicksFromShortlist, setFoodBlend } from "./lib/food.js";
 import { readWatchNightText, watchNightPreview } from "./lib/watch-night.js";
@@ -196,6 +197,10 @@ const session = {
   // Which card covers the planner when it can't open: "signin", "join", "revoked" or "locked".
   gate: "signin",
   gateNote: "",
+  // A signed-in visitor who isn't in the group yet may join as themselves (the server's offer).
+  memberOffer: false,
+  // They chose "Join as a guest instead" on that step.
+  guestChoice: false,
 };
 
 /* Guest passes: the invite code from the link, and this browser's own random token. */
@@ -507,8 +512,13 @@ function renderSignInGate() {
   if (!gated) return;
   const gate = session.gate || "signin";
   const joining = gate === "join";
+  const who = memberName();
+  // Signed in and not in the group: the first step is the choice (member or guest), never a silent guest join.
+  const choosing = joining && session.memberOffer && Boolean(who) && !session.guestChoice;
   $("signInGate").dataset.gate = gate;
-  $("guestJoinForm").hidden = !joining;
+  $("memberJoin").hidden = !choosing;
+  $("guestJoinForm").hidden = !joining || choosing;
+  $("joinAsMember").textContent = `Join as ${who}`;
   $("gateSignIn").textContent = joining ? "Sign in to save and connect your calendar" : "Continue with Google";
   $("gateSignIn").classList.toggle("primary-button", !joining);
   $("gateSignIn").classList.toggle("outline-button", joining);
@@ -516,8 +526,10 @@ function renderSignInGate() {
   const name = session.joinName || friendlyGroupName();
   // Signed in but not a member of a locked group: signing in again won't help.
   const outsider = gate === "locked" && Boolean(ui.user);
-  $("gateSignIn").hidden = outsider;
-  $("gatePhone").hidden = outsider;
+  // Already signed in: a sign-in button would only repeat it.
+  const signedIn = Boolean(joining && session.memberOffer && ui.user);
+  $("gateSignIn").hidden = outsider || signedIn;
+  $("gatePhone").hidden = outsider || signedIn;
   $("gateTitle").textContent =
     outsider ? `${name} is only open to its members`
     : gate === "join" ? `Join ${name}`
@@ -526,6 +538,7 @@ function renderSignInGate() {
           : `Sign in to join ${friendlyGroupName()}`;
   $("gateCopy").textContent =
     outsider ? "You're signed in, but you're not in this group. Ask someone in it to add you."
+    : choosing ? "Join as yourself to be a member: your account is kept with your place in the group. Or join as a guest with just a name, which needs no account."
     : gate === "join" ? "Just add your name to mark when you're free, vote on a time and RSVP. No account needed."
       : gate === "revoked" ? "Ask whoever sent it for a new link. Already in the group? Sign in."
         : gate === "locked" ? "The group's owner only lets signed-in people in. Sign in with Google to join."
@@ -547,6 +560,10 @@ async function workspaceHeaders(token) {
 function closeGate(gate, note = "") {
   session.needsSignIn = true;
   session.guest = null;
+  if (gate !== "join") {
+    session.memberOffer = false;
+    session.guestChoice = false;
+  }
   session.gate = gate;
   session.gateNote = note;
   renderChrome();
@@ -573,8 +590,10 @@ async function loadWorkspace() {
     if (!response.ok) throw new Error(String(response.status));
     const payload = await response.json();
     if (payload.join) {
-      // A working invite link: they can come in with just a name.
+      // A working invite link: they can come in with just a name, or (signed in) as themselves.
       session.joinName = payload.join.name;
+      session.memberOffer = payload.join.memberOffer === true;
+      session.guestChoice = false;
       const removed = Boolean(pass?.token);
       if (removed) saveGuestPass({ invite: pass.invite });
       ui.workspaceLoaded = true;
@@ -634,6 +653,64 @@ function guestLockedOut(response, payload) {
   }
   closeGate(payload.locked ? "locked" : "revoked");
   return true;
+}
+
+/** The name a signed-in visitor joins under: the one they set, else their account's name. */
+function memberName() {
+  const name = profile.name || ui.user?.user_metadata?.full_name || ui.user?.user_metadata?.name || "";
+  return name.replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+/** A signed-in person joins as themselves: the server records their account id on the new row. */
+async function joinAsMember() {
+  const token = await accessToken();
+  const name = memberName();
+  if (!token || !name) {
+    showToast("Sign in to join as yourself.");
+    return;
+  }
+  const button = $("joinAsMember");
+  button.disabled = true;
+  try {
+    const pass = guestPass();
+    const response = await fetch(`/api/workspace?slug=${encodeURIComponent(session.slug)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: "member-join", name, invite: pass?.invite }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 403 && (payload.locked || payload.inviteRevoked)) {
+      closeGate(payload.locked ? "locked" : "revoked");
+      return;
+    }
+    if (!response.ok || !payload.member?.id) {
+      showToast(payload.error || "Couldn't join right now. Try again in a moment.");
+      return;
+    }
+    // Now a member: the guest pass is no longer needed, and the account is the way in.
+    saveGuestPass(null);
+    session.needsSignIn = false;
+    session.gate = "signin";
+    session.gateNote = "";
+    session.memberOffer = false;
+    session.guestChoice = false;
+    session.guest = null;
+    session.state = normalizeWorkspaceState(payload.state);
+    session.rev = payload.rev || null;
+    session.persisted = true;
+    session.offline = false;
+    writeJson(STORAGE.cache(session.slug), session.state);
+    renderSignInGate();
+    rememberMemberId(payload.member.id);
+    await ensureMembership();
+    render();
+    recordVisit();
+    showToast(`You're in as ${name}.`);
+  } catch {
+    showToast("Couldn't join right now. Try again in a moment.");
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function joinAsGuest(name) {
@@ -1430,6 +1507,43 @@ function renderPeople() {
 function somedayEnabled() {
   return flagOn("someday", window.WADDLE_FLAG_OVERRIDES || {});
 }
+// Owner and organizers can pick who looks after a Someday idea (the server enforces the same rule).
+function canPickSomedayOrganizer() {
+  if (session.guest) return false;
+  const me = session.state.members?.find((member) => member.id === memberId);
+  return Boolean(ui.user?.id && (session.state.ownerId === ui.user.id || me?.role === "organizer"));
+}
+// Suggested changes: members suggest, an organizer or the owner accepts or declines (lib/someday.js).
+function somedaySuggestionsHtml(item) {
+  if (session.guest || item.archived) return "";
+  const members = session.state.members || [];
+  const rows = (item.proposals || []).map((entry) => {
+    const who = members.find((member) => member.id === entry.by)?.name || "A member";
+    const parts = [];
+    if (entry.changes.title) parts.push(`name "${entry.changes.title}"`);
+    if (entry.changes.note !== undefined) parts.push(entry.changes.note ? `note "${entry.changes.note}"` : "no note");
+    if (entry.changes.kind !== undefined) parts.push(`kind ${BUCKET_KINDS.find((kind) => kind.key === entry.changes.kind)?.label || "none"}`);
+    if (entry.changes.wishDate !== undefined) parts.push(entry.changes.wishDate ? `by ${entry.changes.wishDate}` : "no date");
+    if (entry.changes.costBand !== undefined) parts.push(entry.changes.costBand ? `cost ${entry.changes.costBand}` : "no cost");
+    const decide = canPickSomedayOrganizer()
+      ? `<span class="someday-decide"><button type="button" data-someday-decide="accept" data-someday-item="${escapeAttribute(item.id)}" data-someday-proposal="${escapeAttribute(entry.id)}">Accept</button><button type="button" class="quiet" data-someday-decide="decline" data-someday-item="${escapeAttribute(item.id)}" data-someday-proposal="${escapeAttribute(entry.id)}">Decline</button></span>`
+      : "";
+    return `<div class="someday-suggestion"><small>${escapeHtml(who)} suggests ${escapeHtml(parts.join(", "))}</small>${decide}</div>`;
+  }).join("");
+  const suggest = item.doneAt || !memberId ? "" : `<details class="someday-suggest"><summary>Suggest a change</summary><label class="field-label" for="somedaySuggestTitle-${escapeAttribute(item.id)}">Name</label><input class="text-input" id="somedaySuggestTitle-${escapeAttribute(item.id)}" type="text" maxlength="80" value="${escapeAttribute(item.title)}" data-someday-suggest-title="${escapeAttribute(item.id)}" /><label class="field-label" for="somedaySuggestNote-${escapeAttribute(item.id)}">Note</label><input class="text-input" id="somedaySuggestNote-${escapeAttribute(item.id)}" type="text" maxlength="200" value="${escapeAttribute(item.note || "")}" data-someday-suggest-note="${escapeAttribute(item.id)}" /><button type="button" data-someday-suggest="${escapeAttribute(item.id)}">Send suggestion</button></details>`;
+  return rows || suggest ? `<div class="someday-suggestions">${rows}${suggest}</div>` : "";
+}
+function somedayOrganizerControl(item) {
+  const members = (session.state.members || []).filter((member) => member.userId);
+  const named = (id) => members.find((member) => member.id === id)?.name || "";
+  if (!canPickSomedayOrganizer()) {
+    const name = named(item.organizerId);
+    return name ? `<small>Organizer: ${escapeHtml(name)}</small>` : "";
+  }
+  const options = ['<option value="">No organizer</option>']
+    .concat(members.map((member) => `<option value="${escapeAttribute(member.id)}"${member.id === item.organizerId ? " selected" : ""}>${escapeHtml(member.name)}</option>`));
+  return `<label class="someday-organizer"><span>Organizer</span><select data-someday-organizer="${escapeAttribute(item.id)}">${options.join("")}</select></label>`;
+}
 
 function renderSomeday() {
   const section = $("someday");
@@ -1455,7 +1569,7 @@ function renderSomeday() {
             (canArchive ? `<button type="button" class="quiet" data-someday-archive="${escapeAttribute(item.id)}">Archive</button>` : "");
         const kindLabel = BUCKET_KINDS.find((kind) => kind.key === item.kind)?.label || "";
         const meta = [kindLabel, item.costBand, item.wishDate ? `by ${item.wishDate}` : ""].filter(Boolean).join(" · ");
-        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}${item.doneAt && item.doneNote ? `<small class="someday-evidence-text">How it went: ${escapeHtml(item.doneNote)}</small>` : ""}${item.doneAt && !session.guest ? `<span class="someday-evidence"><input class="text-input" type="text" maxlength="200" value="${escapeAttribute(item.doneNote || "")}" placeholder="How did it go?" aria-label="How did it go?" data-someday-evidence-for="${escapeAttribute(item.id)}" /><button type="button" data-someday-evidence="${escapeAttribute(item.id)}">Save</button></span>` : ""}</div><div class="someday-actions">${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
+        return `<li class="someday-item${item.doneAt ? " done" : ""}"><div><strong>${escapeHtml(item.title)}</strong>${meta ? `<small>${escapeHtml(meta)}</small>` : ""}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}${somedaySuggestionsHtml(item)}${item.doneAt && item.doneNote ? `<small class="someday-evidence-text">How it went: ${escapeHtml(item.doneNote)}</small>` : ""}${item.doneAt && !session.guest ? `<span class="someday-evidence"><input class="text-input" type="text" maxlength="200" value="${escapeAttribute(item.doneNote || "")}" placeholder="How did it go?" aria-label="How did it go?" data-someday-evidence-for="${escapeAttribute(item.id)}" /><button type="button" data-someday-evidence="${escapeAttribute(item.id)}">Save</button></span>` : ""}</div><div class="someday-actions">${somedayOrganizerControl(item)}${actions || `<small>${count} vote${count === 1 ? "" : "s"}</small>`}</div></li>`;
       }).join("")
     : '<li class="empty-note">Nothing yet. Add the first thing you\'d like to do.</li>';
 }
@@ -1481,6 +1595,55 @@ $("somedayForm").addEventListener("submit", async (event) => {
   }
 });
 
+$("somedayList").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-someday-organizer]");
+  if (!select || !somedayEnabled() || !canPickSomedayOrganizer()) return;
+  const itemId = select.dataset.somedayOrganizer;
+  let error = "";
+  await mutate((draft) => {
+    const result = setSomedayOrganizer(draft.someday || [], itemId, select.value, true);
+    if (result.error) error = result.error;
+    else draft.someday = result.list;
+  }, { note: "Someday organizer" });
+  if (error) showToast(error);
+  else showToast(select.value ? "Organizer picked." : "Organizer cleared.");
+});
+$("somedayList").addEventListener("click", async (event) => {
+  const decide = event.target.closest("[data-someday-decide]");
+  const suggest = event.target.closest("[data-someday-suggest]");
+  if ((!decide && !suggest) || !somedayEnabled() || session.guest) return;
+  if (decide) {
+    if (!canPickSomedayOrganizer()) return;
+    const accept = decide.dataset.somedayDecide === "accept";
+    const { somedayItem: itemId, somedayProposal: proposalId } = decide.dataset;
+    let error = "";
+    await mutate((draft) => {
+      const result = decideSomedayProposal(draft.someday || [], itemId, proposalId, accept, true);
+      if (result.error) error = result.error;
+      else draft.someday = result.list;
+    }, { note: "Someday suggestion" });
+    showToast(error || (accept ? "Change accepted." : "Suggestion declined."));
+    return;
+  }
+  const itemId = suggest.dataset.somedaySuggest;
+  const row = suggest.closest("details");
+  const original = (session.state.someday || []).find((item) => item.id === itemId);
+  if (!original || !row) return;
+  const title = row.querySelector(`[data-someday-suggest-title="${CSS.escape(itemId)}"]`).value.trim();
+  const note = row.querySelector(`[data-someday-suggest-note="${CSS.escape(itemId)}"]`).value.trim();
+  const changes = {};
+  if (title && title !== original.title) changes.title = title;
+  if (note !== (original.note || "")) changes.note = note;
+  if (!Object.keys(changes).length) return showToast("Change the name or note first.");
+  const proposalId = createId("suggest");
+  let error = "";
+  await mutate((draft) => {
+    const result = proposeSomedayChange(draft.someday || [], itemId, changes, { id: proposalId, memberId, now: new Date().toISOString() });
+    if (result.error) error = result.error;
+    else draft.someday = result.list;
+  }, { note: "Someday suggestion" });
+  showToast(error || "Suggestion sent. An organizer will decide.");
+});
 $("somedayList").addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button || !somedayEnabled() || session.guest) return;
@@ -1679,6 +1842,7 @@ function planCardModel(plan) {
     // Only the person who made a plan, or the organizer, can edit or remove it.
     canManage: !session.guest && (session.slug === DEMO_SLUG || !session.state.ownerId || session.state.ownerId === ui.user?.id || plan.createdBy === memberId || session.state.members.find((entry) => entry.id === memberId)?.role === "organizer"),
     title: plan.location ? `${plan.activity} · ${plan.location}` : plan.activity,
+    leftNote: plan.leftNote ? leftNoteText(plan.leftNote) : "",
     timing: (occurrence
       ? `${repeats ? "Next up" : "Pencilled in for"} ${formatDayStamp(occurrence.start)} at ${formatClock(occurrence.start)} with ${plan.audience}${repeats}`
       : `${scope} with ${plan.audience}${repeats}`) + again,
@@ -1827,6 +1991,13 @@ function timeOptionsForPlan(plan, { all = false } = {}) {
     .slice(0, all ? undefined : 5);
 }
 
+/** "Sam and Jo left, so their votes were removed." */
+function leftNoteText(note) {
+  const names = note.names || [];
+  const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] || "Someone";
+  return `${who} left, so their votes were removed.`;
+}
+
 function rsvpModel(plan, occurrence) {
   if (!occurrence) return null;
   const groups = rsvpSummary(plan, occurrence, session.state.members);
@@ -1836,6 +2007,7 @@ function rsvpModel(plan, occurrence) {
     summary: [
       // A suggestion only: the group still picks the time (lib/quorum.js).
       quorumText(quorumStatus(plan, occurrence, session.state.members)),
+      plan.rsvp?.stale ? `${plan.rsvp.stale.yes} said yes to the earlier time. Check again.` : "",
       groups.yes.length ? `Going: ${names(groups.yes)}` : "",
       groups.maybe.length ? `Maybe: ${names(groups.maybe)}` : "",
       groups.no.length ? `Can’t: ${names(groups.no)}` : "",
@@ -2269,26 +2441,76 @@ async function republishToGroup() {
   for (const kind of kinds) await publishKindToGroup(kind, range, { quiet: true });
 }
 
+/** Remembers how a saved ICS link went, and shares "not connected" with the group if it stopped. */
+function noteIcsSync(url, ok, problem = "") {
+  const source = calendarSources.find((entry) => entry.type === "ics" && entry.url === url);
+  if (source) {
+    const now = new Date().toISOString();
+    if (ok) source.syncedAt = now;
+    else {
+      source.failedAt = now;
+      source.problem = problem;
+    }
+    saveSources();
+  }
+  publishCalendarCheck();
+}
+
+/** A random id for this browser, kept in local storage; never shown to the group. */
+function thisDeviceId() {
+  let id = window.localStorage.getItem("gatherly-device-id");
+  if (!id) {
+    id = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    window.localStorage.setItem("gatherly-device-id", id);
+  }
+  return id;
+}
+
+/** Writes this person's calendar check onto their row, only when it changed. */
+async function publishCalendarCheck() {
+  const mine = me();
+  if (!mine || session.guest) return;
+  const device = thisDeviceId();
+  const next = calendarCheckFor(calendarSources, device);
+  // Only the device that wrote a "not connected" check clears it: another device without that calendar must not.
+  if (!next && mine.calendarCheck && mine.calendarCheck.deviceId && mine.calendarCheck.deviceId !== device) return;
+  if (JSON.stringify(mine.calendarCheck || null) === JSON.stringify(next)) return;
+  await mutate((draft) => {
+    const member = draft.members.find((entry) => entry.id === memberId);
+    if (!member) return;
+    if (next) member.calendarCheck = next;
+    else delete member.calendarCheck;
+  });
+}
+
 async function importIcs(url, { silent = false, quiet = false } = {}) {
   const range = syncRange();
-  const response = await fetch("/api/calendar", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      url,
-      from: range.from.toISOString(),
-      to: range.to.toISOString(),
-      // Names come back to this browser only; what the group and friends
-      // see is filtered before anything is saved.
-      details: true,
-    }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (!silent) showToast(payload.error || "Could not read that calendar link.");
+  let response;
+  try {
+    response = await fetch("/api/calendar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url,
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        // Names come back to this browser only; what the group and friends
+        // see is filtered before anything is saved.
+        details: true,
+      }),
+    });
+  } catch {
+    response = null;
+  }
+  const payload = response ? await response.json().catch(() => ({})) : {};
+  if (!response?.ok) {
+    const problem = payload.error || "Could not reach that calendar link.";
+    noteIcsSync(url, false, problem);
+    if (!silent) showToast(problem);
     return null;
   }
   const { count, changed } = await storeImportedBlocks(payload.blocks || [], `ics:${url}`, range, { quiet });
+  noteIcsSync(url, true);
   if (!silent) showToast(count ? `Imported ${count} busy block${count === 1 ? "" : "s"}.` : "That calendar has no events in the next four weeks.");
   importIcs.lastChanged = changed;
   return count;
@@ -2299,7 +2521,14 @@ function noteGoogleSync(ok, problem = "") {
   const health = readJson(STORAGE.googleHealth, {});
   const now = new Date().toISOString();
   writeJson(STORAGE.googleHealth, ok ? { okAt: now } : { ...health, failedAt: now, problem });
+  const source = calendarSources.find((entry) => entry.type === "google");
+  if (source && !ok) {
+    source.failedAt = now;
+    source.problem = problem;
+    saveSources();
+  }
   renderGoogleState();
+  publishCalendarCheck();
 }
 
 async function syncGoogle({ silent = false, quiet = false } = {}) {
@@ -2351,6 +2580,7 @@ async function syncGoogle({ silent = false, quiet = false } = {}) {
       }
       // The browser token ran out but the server can still renew: try once more that way.
       if (token && googleServer.connected) return syncGoogle({ silent, quiet });
+      noteGoogleSync(false, "Google stopped sharing your calendar. Tap Connect again.");
       return null;
     }
     if (!response.ok) throw new Error(String(response.status));
@@ -2380,6 +2610,7 @@ async function syncGoogle({ silent = false, quiet = false } = {}) {
     source.syncedAt = new Date().toISOString();
     source.blocks = count;
     saveSources();
+    publishCalendarCheck();
   }
   if (!silent) showToast(count ? `Google Calendar synced: ${count} busy block${count === 1 ? "" : "s"}.` : "No Google events in the next four weeks.");
   return count;
@@ -2439,6 +2670,7 @@ async function autoSyncCalendars() {
       if (count !== null) changed = changed || syncGoogle.lastChanged;
     }
     saveSources();
+    await publishCalendarCheck();
     if (changed) showToast("Your calendar was refreshed.");
   } finally {
     autoSyncRunning = false;
@@ -3097,6 +3329,7 @@ $("calendarSources").addEventListener("click", async (event) => {
   }
   const [removed] = calendarSources.splice(index, 1);
   saveSources();
+  publishCalendarCheck();
   if (removed) {
     delete myEvents[removed.type === "google" ? "google" : `ics:${removed.url}`];
     if (removed.type === "google") {
@@ -3347,6 +3580,13 @@ $("phoneCode").addEventListener("keydown", (event) => {
   if (event.key !== "Enter") return;
   event.preventDefault();
   verifyPhoneCode();
+});
+
+$("joinAsMember").addEventListener("click", joinAsMember);
+$("joinAsGuestInstead").addEventListener("click", () => {
+  session.guestChoice = true;
+  renderSignInGate();
+  $("guestName").focus();
 });
 
 $("guestJoinForm").addEventListener("submit", async (event) => {
@@ -3970,11 +4210,14 @@ async function pickPlanTime(chosen, windowEnd) {
   const picked = await mutate((draft) => {
     const plan = planIn(draft, planId);
     if (!plan) return;
+    // The same rule the server applies: a moved time clears earlier yeses and keeps how many there were.
+    const before = structuredClone(plan);
     plan.chosen = chosen.toISOString();
     plan.chosenEnd = chosenEnd.toISOString();
     plan.chosenBy = memberId;
     plan.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     plan.updatedAt = new Date().toISOString();
+    plan.rsvp = mergeMemberRsvp(before, plan, memberId) || plan.rsvp;
   }, { note: `Pencilled in for ${formatDayStamp(chosen)} at ${formatClock(chosen)}` });
   showToast(`Pencilled in for ${formatDayStamp(chosen)} at ${formatClock(chosen)}.`);
   if (picked) announce("time-chosen", planId);
@@ -5718,7 +5961,7 @@ function renderGroupCalendar() {
   const rows = session.state.members
     .map((member) => {
       const isYou = member.id === memberId;
-      const person = `<div class="gc-person${isYou ? " is-you" : ""}" role="rowheader"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="gc-name">${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? " <em>(you)</em>" : ""}</span></div>`;
+      const person = `<div class="gc-person${isYou ? " is-you" : ""}" role="rowheader"><div class="avatar ${member.palette}">${escapeHtml(member.initials)}</div><span class="gc-name">${escapeHtml(member.name)}${isYou && !/^you$/i.test(member.name.trim()) ? " <em>(you)</em>" : ""}${isNotConnected(member) ? `<small class="gc-calendar-off" title="${escapeHtml(calendarCheckDetail(member.calendarCheck))}">${escapeHtml(calendarCheckLabel(member.calendarCheck))}</small>` : ""}</span></div>`;
       const cells = week
         .map((day) => {
           const today = day.isToday ? " today" : "";
@@ -5726,6 +5969,8 @@ function renderGroupCalendar() {
           if (!isYou && member.sharesSchedule === false) {
             return `<div class="gc-cell${today}" role="gridcell"><span class="gc-muted gc-private">${svgIcon("lock")} Private</span></div>`;
           }
+          // Never "Free" while the calendar is not connected.
+          if (isNotConnected(member)) return `<div class="gc-cell${today}" role="gridcell"><span class="gc-muted">Unknown</span></div>`;
           const events = memberDayEvents(member, day.date);
           if (!events) return `<div class="gc-cell${today}" role="gridcell"><span class="gc-muted">No times yet</span></div>`;
           if (!events.length) return `<div class="gc-cell${today}" role="gridcell"><span class="gc-free">Free</span></div>`;
@@ -6053,7 +6298,8 @@ function myBusyRanges(from, to) {
   ranges.push(...blockedEvents(sharing.blocked, from, to));
   const mine = me();
   if (mine) {
-    for (let day = new Date(from); day < to; day = addDays(day, 1)) ranges.push(...(busyBlocksFor(mine, day) || []));
+    // Known busy hours still block while the calendar is not connected (the check is ignored here).
+    for (let day = new Date(from); day < to; day = addDays(day, 1)) ranges.push(...(busyBlocksFor({ ...mine, calendarCheck: undefined }, day) || []));
   }
   return ranges;
 }

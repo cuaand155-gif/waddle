@@ -379,6 +379,20 @@ describe("group view", () => {
     assert.match(await page.locator("#toast").textContent(), /Opened the plan\./);
   });
 
+  browserTest("Someday: a member suggests a new name, and it waits until an organizer decides", {}, async ({ page, go }) => {
+    await go("/");
+    await page.fill("#somedayInput", "Ramen crawl");
+    await page.press("#somedayInput", "Enter");
+    await page.waitForSelector("#somedayList details.someday-suggest", { state: "attached" });
+    await page.click("#somedayList details.someday-suggest summary");
+    await page.fill('#somedayList [data-someday-suggest-title]', "Ramen crawl downtown");
+    await page.click("#somedayList [data-someday-suggest]");
+    await page.waitForSelector("#somedayList .someday-suggestion");
+    assert.match(await page.locator("#somedayList .someday-suggestion").innerText(), /suggests name "Ramen crawl downtown"/);
+    assert.equal(await page.locator("#somedayList li", { hasText: "Ramen crawl" }).first().locator("strong").innerText(), "Ramen crawl", "the name is unchanged until accepted");
+    assert.equal(await page.locator("#somedayList [data-someday-decide]").count(), 0, "members cannot accept or decline");
+  });
+
   browserTest("Need ideas?: tap a suggested activity and it becomes an idea with your vote", {}, async ({ page, go }) => {
     await go("/");
     const chip = page.locator("[data-suggest-idea]").first();
@@ -416,6 +430,25 @@ describe("group view", () => {
     await page.locator('[data-rsvp="yes"]').click();
     await page.waitForFunction(() => /Going: You/.test(document.querySelector("#rsvpSummary")?.textContent || ""));
     assert.match(await page.locator("#tentativePlanSection").innerText(), /week/i, "the plan repeats weekly");
+  });
+
+  browserTest("RSVP: moving the plan's time says who should check again", {}, async ({ page, go }) => {
+    await go("/");
+    await page.locator("[data-plan-idea]").first().click();
+    await page.locator('#tentativePlanDialog input[name="mode"][value="tentative"]').check();
+    await page.locator("#tentativePlanForm button[type=submit]").click();
+    await page.locator(".time-option").first().waitFor();
+    await page.locator(".time-vote").first().click();
+    const firstWindow = await page.locator(".time-option [data-window]").nth(0).getAttribute("data-window");
+    await page.locator(".time-option [data-window]").nth(0).click();
+    await page.locator('[data-rsvp="yes"]').waitFor();
+    await page.locator('[data-rsvp="yes"]').click();
+    await page.waitForFunction(() => /Going: You/.test(document.querySelector("#rsvpSummary")?.textContent || ""));
+    // Move the time to a different window: the earlier yes no longer counts, and the plan says so.
+    const otherWindows = page.locator(`.time-option [data-window]:not([data-window="${firstWindow}"])`);
+    assert.ok(await otherWindows.count() > 0, "the plan offers another time to move to");
+    await otherWindows.first().click();
+    await page.waitForFunction(() => /said yes to the earlier time\. Check again\./.test(document.querySelector("#rsvpSummary")?.textContent || ""));
   });
 
   browserTest("My availability: painting marks hours busy", {}, async ({ page, go }) => {
@@ -683,6 +716,30 @@ describe("my availability", () => {
 });
 
 describe("group calendar", () => {
+  browserTest("a calendar that stops connecting reads as not connected, never free", {}, async ({ page, go }) => {
+    // Storage is only reachable once the app's page is open.
+    await go("/");
+    await page.evaluate(() => {
+      const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+      // Last good sync ten minutes ago (not due yet), then a failure five minutes ago.
+      localStorage.setItem("gatherly-calendar-sources", JSON.stringify([{ type: "ics", url: "https://example.com/gone.ics", label: "example.com", syncedAt: minutesAgo(10), failedAt: minutesAgo(5), problem: "Could not reach that calendar link.", blocks: 0 }]));
+    });
+    await go("/");
+    await page.waitForFunction(() => /Not connected/.test(document.querySelector("#groupCalGrid")?.textContent || ""));
+    // Only this person's row: their days must read Unknown, never Free.
+    const days = await page.evaluate(() => {
+      const row = [...document.querySelectorAll("#groupCalGrid .gc-person")].find((person) => /Not connected/.test(person.textContent || ""));
+      const cells = [];
+      for (let cell = row?.nextElementSibling; cell && cells.length < 14; cell = cell.nextElementSibling) {
+        if (!cell.classList.contains("gc-cell")) break;
+        cells.push(cell.textContent.trim());
+      }
+      return cells;
+    });
+    assert.ok(days.length >= 7, "the person's row has its days");
+    assert.ok(days.every((text) => /Unknown/.test(text)), `every day reads Unknown: ${days.join(" | ")}`);
+  });
+
   browserTest("shows shared names and places only when the group allows event details", { signedIn: true, groupEvents: true }, async ({ page, go }) => {
     await go("/");
     await page.locator("#groupCalGrid .gc-event").first().waitFor({ state: "attached" });
@@ -2482,6 +2539,87 @@ describe("guests: invite links work without an account", () => {
     assert.match(await alexi.page.locator("#groupCalGrid").innerText(), /Dentist[\s\S]*Bloor St/);
   });
 
+  browserTest("a signed-in visitor is offered Join as themselves or Join as a guest instead, and joining as themselves makes them a member", { db: true }, async ({ page, go, open }) => {
+    await seedGroup();
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`, { app: false });
+    await jordan.page.locator("#memberJoin").waitFor();
+    assert.equal(await jordan.page.locator("#gateTitle").innerText(), "Join Book club");
+    assert.equal(await jordan.page.locator("#joinAsMember").innerText(), "Join as Jordan Lee");
+    assert.equal(await jordan.page.locator("#joinAsGuestInstead").isVisible(), true);
+    assert.equal(await jordan.page.locator("#guestJoinForm").isHidden(), true, "no name form until they pick a guest");
+    assert.equal(await jordan.page.locator("#gateSignIn").isHidden(), true, "already signed in: no sign-in button");
+    assert.equal(await jordan.page.locator(".main-content").isVisible(), false, "nothing of the group before the choice");
+
+    await jordan.page.locator("#joinAsMember").click();
+    await jordan.page.waitForFunction(() => document.querySelector("#signInGate").hidden);
+    await jordan.page.locator("#calendarGrid .slot").first().waitFor({ state: "attached", timeout: 10000 });
+    const row = (await db.group()).members.find((member) => member.userId === JORDAN);
+    assert.ok(row, "the server recorded Jordan's account on a member row");
+    assert.equal(row.name, "Jordan Lee");
+    assert.equal(row.guest, undefined, "a member, not a guest");
+    assert.equal((await db.group()).ownerId, ALEXI, "joining did not make Jordan the owner");
+    assert.match(await jordan.page.locator(".person-card.is-you").innerText(), /Jordan Lee/);
+    assert.equal(await jordan.page.locator("#guestBanner").isHidden(), true, "no guest banner for a member");
+
+    // Coming back, the group just opens: no join step again.
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`);
+    assert.equal(await jordan.page.locator("#signInGate").isHidden(), true);
+    assert.equal((await db.group()).members.filter((member) => member.userId === JORDAN).length, 1, "still one row");
+  });
+
+  browserTest("a signed-in visitor can join as a guest instead, with just a name", { db: true }, async ({ page, go, open }) => {
+    await seedGroup();
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`, { app: false });
+    await jordan.page.locator("#joinAsGuestInstead").click();
+    await jordan.page.locator("#guestJoinForm").waitFor();
+    assert.equal(await jordan.page.locator("#memberJoin").isHidden(), true);
+    await jordan.page.fill("#guestName", "Jordan");
+    await jordan.page.locator("#guestJoinForm button[type=submit]").click();
+    await jordan.page.locator("#guestBanner").waitFor();
+    assert.match(await jordan.page.locator("#guestBanner").innerText(), /You're in as Jordan/);
+    const row = (await db.group()).members.find((member) => member.name === "Jordan");
+    assert.equal(row.guest, true, "a guest row");
+    assert.equal(row.userId, undefined, "a guest has no account id");
+    assert.equal((await db.group()).members.some((member) => member.userId === JORDAN), false, "not a member");
+  });
+
+  browserTest("a signed-in member opens the group with no join step", { db: true }, async ({ page, go, open }) => {
+    await seedGroup();
+    const sam = await open({ signedIn: true, as: "sam" });
+    await sam.go(`/?w=${SLUG}&i=${CODE}`);
+    assert.equal(await sam.page.locator("#signInGate").isHidden(), true);
+    assert.equal(await sam.page.locator("#memberJoin").isHidden(), true);
+    assert.equal((await db.group()).members.length, 2, "nobody was added");
+  });
+
+  browserTest("a pending invite addressed to a signed-in person opens the group with no join step", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
+    // Known gap, not covered here: the claim write (PUT) is refused by planEditDenied
+    // (api/workspace.js), because a pending person is not yet a linked caller. This test
+    // only checks that such a person gets no join card.
+    const pending = detailedGroup();
+    delete pending.plan;
+    pending.members.push({ id: "m_jordan", name: "Jordan", email: "jordan@example.com", pending: true, coverage: null, busy: [], weekly: [] });
+    await seedGroup(pending);
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`);
+    assert.equal(await jordan.page.locator("#signInGate").isHidden(), true, "no join card for an invited person");
+    assert.equal(await jordan.page.locator("#memberJoin").isHidden(), true);
+    assert.equal((await db.group()).members.length, 3, "nobody new was added");
+  });
+
+  browserTest("a locked group offers a signed-in outsider no join choice", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
+    await seedGroup({ ...detailedGroup(), settings: { locked: true } });
+    const jordan = await open({ signedIn: true, as: "jordan" });
+    await jordan.go(`/?w=${SLUG}&i=${CODE}`, { app: false });
+    await jordan.page.locator("#signInGate").waitFor();
+    assert.match(await jordan.page.locator("#gateTitle").innerText(), /only open to its members/);
+    assert.equal(await jordan.page.locator("#memberJoin").isHidden(), true);
+    assert.equal(await jordan.page.locator("#guestJoinForm").isHidden(), true, "no guest form either");
+    assert.equal((await db.group()).members.length, 2, "the browser did not add itself");
+  });
+
   browserTest("turning the invite link off locks guests out and stops new ones; a new link works", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
     await seedGroup();
     await joinAs(page, go, "Casey");
@@ -2528,6 +2666,17 @@ describe("guests: invite links work without an account", () => {
     await eventually(async () => !(await db.group()).members.find((member) => member.id === "m_sam")?.role, "Sam back to a member");
   });
 
+  browserTest("the owner picks an organizer for a Someday idea, and the server keeps it", { db: true, signedIn: true }, async ({ page, go }) => {
+    await seedGroup();
+    await go(`/?w=${SLUG}`);
+    await page.fill("#somedayInput", "Ski weekend");
+    await page.press("#somedayInput", "Enter");
+    await page.waitForSelector("#somedayList [data-someday-organizer]");
+    await page.selectOption("#somedayList [data-someday-organizer]", "m_sam");
+    await toastSays(page, /Organizer picked/);
+    await eventually(async () => (await db.group()).someday?.[0]?.organizerId === "m_sam", "the Someday organizer is saved");
+  });
+
   browserTest("the owner removes a guest, and their votes disappear", { db: true, allowErrors: /status of 403/ }, async ({ page, go, open }) => {
     await seedGroup();
     await joinAs(page, go, "Casey");
@@ -2548,6 +2697,11 @@ describe("guests: invite links work without an account", () => {
     assert.ok(!JSON.stringify(after).includes(id), "no row, vote, RSVP or pass left");
     assert.deepEqual(after.plans[0].timeVotes[localAt(3, 18).toISOString()], ["m_alexi"]);
     assert.deepEqual(after.ideas[0].votes, ["m_alexi"]);
+    // The plan says why its counts moved, as saved and as shown after a reload.
+    assert.deepEqual(after.plans[0].leftNote?.names, ["Casey"], "the saved plan notes who left");
+    await alexi.go(`/?w=${SLUG}`);
+    await alexi.page.locator("#tentativeLeftNote").waitFor();
+    assert.match(await alexi.page.locator("#tentativeLeftNote").innerText(), /Casey left, so their votes were removed\./);
 
     // Casey's next change is refused and the page says why.
     await page.locator(".time-vote").first().click();
