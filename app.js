@@ -71,6 +71,7 @@ import {
   grantEnd,
   isHidden,
   mergeSharing,
+  pushSharing,
   resolveHidden,
   setGrant,
   toggleHidden,
@@ -80,7 +81,7 @@ import { FREE_LENGTHS, createPresenceStore, freeUntil } from "./lib/presence.js"
 import { DEMO_SLUG, checklistSteps, placeholderName, showChecklist } from "./lib/checklist.js";
 import { APPEARANCES, THEME_COLORS, normalizeAppearance, resolveTheme } from "./lib/appearance.js";
 import { STYLES, normalizeStyle, themeForStyle, styleThemeColor } from "./lib/styles.js";
-import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
+import { CADENCES as UPKEEP_CADENCES, UPKEEP_STORAGE, addFollowUp, createUpkeepStore, forgetPerson, lastTogetherByFriend, localDay, mergeUpkeep, normalizeUpkeep, pushUpkeep, removeFollowUp, setFollowUpDone, updatePerson, upkeepSuggestions } from "./lib/upkeep.js";
 import { billScreenModel, equalBill, normalizeBill } from "./lib/split.js";
 import { linkSomedayPlan, planFromSomeday } from "./lib/someday-plan.js";
 import { BUCKET_KINDS, addSomeday, addSomedayEvidence, archiveSomeday, decideSomedayProposal, markSomedayDone, normalizeSomeday, proposeSomedayChange, rankSomeday, reopenSomeday, setSomedayOrganizer, toggleSomedayVote } from "./lib/someday.js";
@@ -4522,9 +4523,15 @@ function saveUpkeep(next) {
 
 async function uploadUpkeep() {
   if (!upkeepStore || !ui.user) return;
-  const { error } = await upkeepStore.save(ui.user.id, upkeep);
+  // Merges the account's copy first, so an old copy here cannot overwrite a newer note saved on another device.
+  const { error, upkeep: merged, changed } = await pushUpkeep(upkeepStore, ui.user.id, upkeep);
   // Until the table exists the notes simply stay on this device.
-  if (error) console.warn("Friend notes not synced:", error.message);
+  if (error) return console.warn("Friend notes not synced:", error.message);
+  if (changed) {
+    upkeep = merged;
+    writeJson(UPKEEP_STORAGE, upkeep);
+    renderUpkeepToday();
+  }
 }
 
 async function loadRemoteUpkeep() {
@@ -5678,10 +5685,15 @@ function scheduleSharingUpload() {
   sharingUploadTimer = setTimeout(uploadSharing, 800);
 }
 
+// The account's copy of your choices, as this device last had it in step: undefined until it has been loaded, then
+// the copy (or null when the account had none). Only settings changed here are sent (see mergeSharingEdits).
+let sharingBase;
 async function uploadSharing() {
-  if (!sharingSettingsStore || !ui.user || !sharing.updatedAt) return;
-  const { error } = await sharingSettingsStore.save(ui.user.id, sharing);
-  if (error) console.warn("Sharing choices not synced:", error.message);
+  if (!sharingSettingsStore || !ui.user || !sharing.updatedAt || sharingBase === undefined) return;
+  const result = await pushSharing(sharingSettingsStore, ui.user.id, sharing, sharingBase);
+  sharingBase = result.base;
+  if (result.error) return console.warn("Sharing choices not synced:", result.error.message);
+  if (JSON.stringify(result.sharing) !== JSON.stringify(sharing)) await applySharing(result.sharing);
 }
 
 /**
@@ -5693,11 +5705,17 @@ async function loadRemoteSharing() {
   const { data, error } = await sharingSettingsStore.load(ui.user.id);
   if (error) return;
   const remote = data ? { ...data.settings, updatedAt: data.settings?.updatedAt || data.updated_at } : null;
+  sharingBase = remote ? normalizeSharing(remote) : null;
   const { sharing: merged, from } = mergeSharing(sharing, remote);
   if (from === "local") {
     if (sharing.updatedAt && remote?.updatedAt !== sharing.updatedAt) uploadSharing();
     return;
   }
+  await applySharing(merged);
+}
+
+/** Makes `merged` this device's choices and refreshes everything published from them. */
+async function applySharing(merged) {
   const hiddenChanged = JSON.stringify(merged.hidden) !== JSON.stringify(sharing.hidden) || merged.salt !== sharing.salt;
   const changed = JSON.stringify(merged) !== JSON.stringify(sharing);
   saveSharing(merged, { stamp: false });
