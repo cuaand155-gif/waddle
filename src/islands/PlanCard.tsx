@@ -335,6 +335,32 @@ function Rsvp({ card }: { card: PlanCardModel }) {
         })}
       </div>
       <small id="rsvpSummary">{rsvp?.summary ?? ""}</small>
+      {rsvp && (rsvp.mine === "maybe" || rsvp.mine === "no") ? (
+        <form
+          className="rsvp-reason"
+          key={`${rsvp.mine}:${rsvp.note}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = new FormData(event.currentTarget).get("reason");
+            actions.rsvp(rsvp.mine as "maybe" | "no", String(value ?? ""));
+          }}
+        >
+          <label>
+            <span>Reason (optional, the group can read it)</span>
+            <input name="reason" maxLength={80} defaultValue={rsvp.note} placeholder="e.g. can come after 8" />
+          </label>
+          <button type="submit">Save reason</button>
+        </form>
+      ) : null}
+      {rsvp && rsvp.reasons.length > 0 ? (
+        <ul className="rsvp-reasons" aria-label="Reasons">
+          {rsvp.reasons.map((reason) => (
+            <li key={reason.name}>
+              <strong>{reason.name}</strong> {reason.answer === "maybe" ? "maybe" : "can’t make it"}: {reason.note}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
