@@ -3441,8 +3441,10 @@ async function photoFileToDataUrl(file) {
 }
 
 $("chooseProfilePhoto").addEventListener("click", () => $("profilePhotoFile").click());
+$("takeProfilePhoto").addEventListener("click", () => $("profilePhotoCamera").click());
 
-$("profilePhotoFile").addEventListener("change", async (event) => {
+// Both the library and the camera input (phones only) feed the same checks.
+async function profilePhotoChosen(event) {
   const [file] = event.target.files || [];
   event.target.value = "";
   if (!file) return;
@@ -3453,7 +3455,10 @@ $("profilePhotoFile").addEventListener("change", async (event) => {
   } catch {
     showToast("That photo couldn’t be read. Try a JPEG or PNG.");
   }
-});
+}
+
+$("profilePhotoFile").addEventListener("change", profilePhotoChosen);
+$("profilePhotoCamera").addEventListener("change", profilePhotoChosen);
 
 $("removeProfilePhoto").addEventListener("click", () => previewProfilePhoto(""));
 
@@ -5037,7 +5042,7 @@ function previewIdeaPhoto(value) {
   $("ideaPhotoData").value = photo;
   $("ideaPhotoPreview").style.backgroundImage = photo ? `url("${photo}")` : "";
   $("ideaPhotoPreview").classList.toggle("has-photo", Boolean(photo));
-  $("chooseIdeaPhotoLabel").textContent = photo ? "Change photo" : "Choose photo";
+  $("chooseIdeaPhotoLabel").textContent = photo ? "Change photo" : "Choose a photo";
   $("removeIdeaPhoto").hidden = !photo;
 }
 
@@ -5069,8 +5074,10 @@ async function ideaPhotoFileToDataUrl(file) {
 }
 
 $("chooseIdeaPhoto").addEventListener("click", () => $("ideaPhotoFile").click());
+$("takeIdeaPhoto").addEventListener("click", () => $("ideaPhotoCamera").click());
 
-$("ideaPhotoFile").addEventListener("change", async (event) => {
+// Both the library and the camera input (phones only) feed the same checks.
+async function ideaPhotoChosen(event) {
   const [file] = event.target.files || [];
   event.target.value = "";
   if (!file) return;
@@ -5086,7 +5093,10 @@ $("ideaPhotoFile").addEventListener("change", async (event) => {
     return;
   }
   previewIdeaPhoto(dataUrl);
-});
+}
+
+$("ideaPhotoFile").addEventListener("change", ideaPhotoChosen);
+$("ideaPhotoCamera").addEventListener("change", ideaPhotoChosen);
 
 $("removeIdeaPhoto").addEventListener("click", () => previewIdeaPhoto(""));
 

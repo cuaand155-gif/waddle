@@ -888,3 +888,7 @@ dialog .inline-note{margin-top:12px}
 }
 
 .member-join{display:grid;gap:10px;margin:0 0 6px}
+/* Photo controls: "Take a photo" only on phones (touch, narrow). Desktop keeps the library button alone. */
+.photo-actions .photo-camera{display:none}
+@media (pointer:coarse) and (max-width:620px){.photo-actions .photo-camera{display:inline-flex}}
+.photo-actions{flex-wrap:wrap;row-gap:8px}.photo-actions .outline-button{white-space:nowrap}

@@ -1856,6 +1856,22 @@ describe("profile", () => {
     assert.equal(await page.locator("#profileName").innerText(), "Alexi Morgan");
   });
 
+  browserTest("the profile photo camera input keeps the photo checks; its button stays off desktop", {}, async ({ page, go }) => {
+    await go("/");
+    await page.evaluate(() => document.getElementById("accountButton").click());
+    assert.equal(await page.locator("#chooseProfilePhoto").innerText(), "Choose a photo");
+    assert.equal(await page.locator("#takeProfilePhoto").isVisible(), false, "the camera button is for phones only");
+    assert.equal(await page.locator("#profilePhotoCamera").getAttribute("capture"), "user");
+    assert.equal(await page.locator("#profilePhotoCamera").getAttribute("accept"), "image/*");
+    await page.setInputFiles("#profilePhotoCamera", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a photo") });
+    await toastSays(page, /That photo couldn.t be read/);
+    assert.equal(await page.locator("#profilePhotoUrl").inputValue(), "");
+    await page.setInputFiles("#profilePhotoCamera", await pngOfSize(page, 600, 400));
+    await page.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector("#profilePhotoPreview").style.backgroundImage));
+    const [width, height] = await imageSize(page, await page.locator("#profilePhotoUrl").inputValue());
+    assert.equal(width, height, "cropped square");
+  });
+
   browserTest("the three styles: Pebble Pop by default, picked in Settings, kept per device, looks only", { style: "" }, async ({ page, go }) => {
     await go("/");
     const root = () => page.evaluate(() => ({ style: document.documentElement.dataset.style, theme: document.documentElement.dataset.theme, palette: document.documentElement.dataset.palette ?? null }));
