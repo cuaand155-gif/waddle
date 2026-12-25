@@ -96,7 +96,7 @@ import { acceptWinner, winnerCardText } from "./lib/winner-accept.js";
 import { initBookingOwner } from "./booking-owner.js";
 import { installMode, isIos, isStandalone, registerServiceWorker } from "./lib/pwa.js";
 import { MEMORY_TEXT, addMemoryTo, mergeStamps, memoriesFor, removeOwnMemory } from "./lib/together.js";
-import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
+import { CADENCES, COMMENT_LIMITS, REPEATS, addComment, cadenceLabel, applyRsvp, findPlan, nextOccurrence, orderPlans, removeComment, repeatLabel, rsvpAnswers, rsvpNotes, rsvpSummary, suggestBestTime, toggleTimeVote } from "./lib/hangout.js";
 import { normalizeQuorum, quorumStatus, quorumText } from "./lib/quorum.js";
 import { guestUpdateFrom, isInviteCode, newGuestToken } from "./lib/guests.js";
 import { membersWithoutVote, nextNudgeAt, notificationsFor, unseenCount } from "./lib/notifications.js";
@@ -2002,8 +2002,15 @@ function rsvpModel(plan, occurrence) {
   if (!occurrence) return null;
   const groups = rsvpSummary(plan, occurrence, session.state.members);
   const names = (list) => list.map((member) => member.name).join(", ");
+  const answers = rsvpAnswers(plan, occurrence);
+  const notes = rsvpNotes(plan, occurrence);
   return {
-    mine: rsvpAnswers(plan, occurrence)[memberId] || null,
+    mine: answers[memberId] || null,
+    note: notes[memberId] || "",
+    // Short reasons for "maybe" and "can't make it", shown to the group (never a place or event name).
+    reasons: session.state.members
+      .filter((member) => notes[member.id] && answers[member.id])
+      .map((member) => ({ name: member.name, answer: answers[member.id], note: notes[member.id] })),
     summary: [
       // A suggestion only: the group still picks the time (lib/quorum.js).
       quorumText(quorumStatus(plan, occurrence, session.state.members)),
@@ -3929,16 +3936,17 @@ provide("suggestTime", async (day, from) => {
   return true;
 });
 
-provide("rsvp", async (answer) => {
+provide("rsvp", async (answer, note) => {
   let result = null;
   const planId = currentPlan()?.id;
   await mutate((draft) => {
     const plan = planIn(draft, planId);
     const occurrence = plan && nextOccurrence(plan);
     if (!occurrence) return;
-    plan.rsvp = applyRsvp(plan, occurrence, memberId, answer);
+    plan.rsvp = applyRsvp(plan, occurrence, memberId, answer, note);
     result = plan.rsvp.answers[memberId] || null;
   });
+  if (note !== undefined) return showToast(result ? "Reason saved." : "Reason saved, once you answer maybe or can’t make it.");
   showToast(result === "yes" ? "You’re going." : result === "maybe" ? "Marked as maybe." : result === "no" ? "Got it — you can’t make it." : "Answer cleared.");
 });
 
