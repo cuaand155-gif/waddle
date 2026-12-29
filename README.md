@@ -18,13 +18,14 @@ So far in React: the plan list (`src/islands/PlanTabs.tsx`), the plan card (`src
 ## Run it locally
 
 ```bash
-npm install          # once
+npm ci               # install the committed dependency set
+npx playwright install chromium   # once per machine for browser tests
 npm run dev          # builds the React screens, then http://localhost:4173
 npm run build        # rebuild the React screens after changing src/
 npm run typecheck    # TypeScript check of src/
 npm test             # unit and API tests (builds first)
 npm run test:e2e     # browser tests in headless Chromium (see below)
-npm test && npm run test:e2e   # everything, before calling a change done
+npm run release:check # typecheck, unit/API tests, build, and browser tests
 ```
 
 `npm run dev` serves the static files *and* the `/api` handlers, so the app
@@ -54,10 +55,10 @@ is configured, a 1-on-1 with a friend, organization groups, always-busy
 hours, a few layout checks, and phone and dark-theme smoke tests. Any page
 error fails the test.
 
-It adds no dependency: it uses Playwright from `PLAYWRIGHT_PATH`
-(default `/opt/node22/lib/node_modules/playwright/index.mjs`) or an installed
-`playwright` package, and skips every test with a message when neither is
-there. Nothing reaches the network: sign-in is `fake-supabase.js`, and Google
+The committed Playwright dependency and Chromium installation are required.
+The browser suite and release check fail if either is missing. `PLAYWRIGHT_PATH` can point to
+another installation when needed. CI installs both from a clean checkout and
+runs `npm run release:check`. Nothing reaches the network: sign-in is `fake-supabase.js`, and Google
 and `/api/book` are stubbed. The setup is shared with the agent driver in
 `.claude/skills/run-hangout-planner/` (`session.mjs`).
 
