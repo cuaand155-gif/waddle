@@ -19,7 +19,7 @@
     "release:check": "npm run typecheck && npm test && npm run test:e2e"
   },
   "dependencies": {
-    "@vercel/og": "0.8.5",
+    "@vercel/og": "1.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",
