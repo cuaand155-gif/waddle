@@ -3751,7 +3751,9 @@ function renderAccount(user) {
     ? viaPhone
       ? "Signed in with your phone number. Friends can find you by it."
       : "Signed in with Google. Calendar access is only requested when you connect a calendar."
-    : "Signing in with Google or your phone number keeps your name, friends and availability with you on every device.";
+    : AUTH_CONFIG.phoneSignInEnabled
+      ? "Signing in with Google or your phone number keeps your name, friends and availability with you on every device."
+      : "Signing in with Google keeps your name, friends and availability with you on every device.";
   renderChrome();
 }
 

@@ -68,8 +68,8 @@ booking links and workspace locking are built on.
 
 ## 2b. Phone number sign-in (optional)
 
-"Text me a code" signs people in with their phone number instead of Google,
-and lets friends find each other by number.
+Phone sign-in can send a one-time code to a phone number. Its controls are
+currently hidden. Friend requests by phone number work separately.
 
 1. Run the latest `supabase/schema.sql` (it adds `recipient_phone` to
    friend requests and gives phone-only accounts a profile), then
@@ -77,11 +77,11 @@ and lets friends find each other by number.
 2. Supabase → **Authentication → Sign In / Providers → Phone**: turn it on
    and connect an SMS provider (Twilio, MessageBird, Vonage or Textlocal).
    Each needs its own account and charges per text.
-3. Nothing to change in the app or Vercel: it calls `signInWithOtp` and
-   `verifyOtp` with the publishable key it already has.
+3. Test real code delivery and verification, then enable
+   `AUTH_CONFIG.phoneSignInEnabled` in `app.js` and deploy the updated app.
 
-Until the provider is on, "Text me a code" says phone sign-in isn't switched
-on yet, and Google keeps working as before.
+Until those steps are complete, the phone sign-in controls stay hidden and
+Google sign-in remains available.
 
 ## 3. Friends, sharing, free now and booking links
 
