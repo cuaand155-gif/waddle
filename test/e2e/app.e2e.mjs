@@ -2273,36 +2273,27 @@ describe("friends without a group", () => {
     assert.equal(row.recipient_id, DANA);
   });
 
-  browserTest("sign in with a phone number and a texted code", { signedIn: true, as: "none" }, async ({ page, go }) => {
+  browserTest("phone choices stay hidden when app JavaScript does not load", {}, async ({ page, go }) => {
+    await page.route("**/app.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+    await go("/", { app: false });
+    assert.equal(await page.locator("#gatePhone").evaluate((button) => button.hidden), true);
+    assert.equal(await page.locator("#phoneSignInForm").isHidden(), true);
+  });
+
+  browserTest("phone sign-in stays hidden until SMS is configured", { signedIn: true, as: "none" }, async ({ page, go }) => {
     await go("/");
+    assert.equal(await page.locator("#gatePhone").isHidden(), true);
+    await page.evaluate(() => document.querySelector("#gatePhone").click());
+    assert.equal(await page.locator("#accountDialog").evaluate((dialog) => dialog.open), false);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), "phoneNumber");
     await page.locator("#friendsButton").click();
     assert.equal(await page.locator("#friendsSignedIn").isHidden(), true);
     await page.locator("#friendsSignInButton").click();
     await page.locator("#accountDialog").waitFor();
-    await page.fill("#phoneNumber", "555");
-    await page.locator("#phoneSendCode").click();
-    await toastSays(page, /doesn't look like a phone number/);
-    await page.fill("#phoneNumber", "416 555 0123");
-    await page.locator("#phoneSendCode").click();
-    await page.locator("#phoneCodeRow").waitFor();
-    assert.match(await page.locator("#phoneHint").innerText(), /texted a code to \+1 416 555 0123/);
-    const sends = await page.evaluate(() => window.__calls.filter((call) => call[1] === "signInWithOtp"));
-    assert.deepEqual(sends, [["auth", "signInWithOtp", "+14165550123"]]);
-    await page.fill("#phoneCode", "000000");
-    await page.locator("#phoneVerify").click();
-    await toastSays(page, /That code didn't work/);
-    await page.fill("#phoneCode", "123 456");
-    await page.locator("#phoneVerify").click();
-    await toastSays(page, /Signed in/);
-    await page.waitForFunction(() => !document.querySelector("#accountDialog").open);
-    await page.locator("#friendsButton").click();
-    await page.locator("#friendsSignedIn").waitFor();
-    await page.locator("#friendsDialog .close-dialog").click();
-    await page.locator("#accountButton").click();
-    await page.locator("#openAccountFromProfile").click();
-    assert.equal(await page.locator("#accountStatus").innerText(), "Signed in");
-    assert.match(await page.locator("#accountStatusDetail").innerText(), /\+1 416 555 0123/);
+    assert.equal(await page.locator("#googleSignInButton").isVisible(), true);
     assert.equal(await page.locator("#phoneSignInForm").isHidden(), true);
+    const sends = await page.evaluate(() => window.__calls.filter((call) => call[1] === "signInWithOtp"));
+    assert.deepEqual(sends, []);
   });
 
   browserTest("a 1-on-1 with a friend: free together, plan it, and it's the same space every time", { signedIn: true }, async ({ page, go, open }) => {

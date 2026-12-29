@@ -49,9 +49,10 @@ inviting and removing people, repeating plans, adding a plan to a calendar
 (the .ics file and the Google link; Google itself is never opened), ideas with
 photos, your profile, adding an ICS link, best-time cards, setting up a
 booking link, the sign-in gate, the offline shell and install, the Friends
-page with a request by phone number, signing in with a texted code, a 1-on-1
-with a friend, organization groups, always-busy hours, a few layout checks,
-and phone and dark-theme smoke tests. Any page error fails the test.
+page with a request by phone number, keeping phone sign-in hidden until SMS
+is configured, a 1-on-1 with a friend, organization groups, always-busy
+hours, a few layout checks, and phone and dark-theme smoke tests. Any page
+error fails the test.
 
 It adds no dependency: it uses Playwright from `PLAYWRIGHT_PATH`
 (default `/opt/node22/lib/node_modules/playwright/index.mjs`) or an installed
@@ -230,10 +231,9 @@ so they follow you to your other devices and every group you open.
 
 ### Signing in
 
-Google, or your phone number: Waddle texts a one-time code (Supabase Auth
-`signInWithOtp`). Phone sign-in needs the Phone provider turned on in Supabase
-with an SMS provider such as Twilio; until then the app says it isn't
-switched on yet.
+Google sign-in is available. Phone sign-in is hidden until Supabase Phone Auth
+has an SMS provider and the complete text-code flow has been tested. Friend
+requests by phone number are available separately.
 
 ### Booking links
 
