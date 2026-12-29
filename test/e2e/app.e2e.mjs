@@ -5,7 +5,7 @@
 // same stubs as the driver (.claude/skills/run-hangout-planner/session.mjs):
 // fake-supabase.js for a signed-in account, and routed /api/google and Google
 // Calendar answers. Nothing reaches the network. If Playwright isn't
-// installed, every test is skipped with a message instead of failing.
+// installed, the release preflight fails before this suite starts.
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1248,7 +1248,12 @@ describe("settings", () => {
     const memberBefore = await page.evaluate(() => localStorage.getItem("gatherly-member-id"));
 
     await page.locator("#settingsButton").click();
-    await Promise.all([page.waitForEvent("load"), page.locator("#resetLocal").click()]);
+    // The reset schedules a reload after its toast; confirm that navigation
+    // starts, then wait for the app and verify the cleared state below.
+    await Promise.all([
+      page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout: 20000 }),
+      page.locator("#resetLocal").click(),
+    ]);
     await page.locator("#calendarGrid .slot").first().waitFor({ state: "attached" });
     await page.waitForLoadState("networkidle");
     const after = await page.evaluate(() => ({
