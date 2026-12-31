@@ -18,13 +18,14 @@ So far in React: the plan list (`src/islands/PlanTabs.tsx`), the plan card (`src
 ## Run it locally
 
 ```bash
-npm install          # once
+npm ci               # install the committed dependency set
+npx playwright install chromium   # once per machine for browser tests
 npm run dev          # builds the React screens, then http://localhost:4173
 npm run build        # rebuild the React screens after changing src/
 npm run typecheck    # TypeScript check of src/
 npm test             # unit and API tests (builds first)
 npm run test:e2e     # browser tests in headless Chromium (see below)
-npm test && npm run test:e2e   # everything, before calling a change done
+npm run release:check # typecheck, unit/API tests, build, and browser tests
 ```
 
 `npm run dev` serves the static files *and* the `/api` handlers, so the app
@@ -49,14 +50,15 @@ inviting and removing people, repeating plans, adding a plan to a calendar
 (the .ics file and the Google link; Google itself is never opened), ideas with
 photos, your profile, adding an ICS link, best-time cards, setting up a
 booking link, the sign-in gate, the offline shell and install, the Friends
-page with a request by phone number, signing in with a texted code, a 1-on-1
-with a friend, organization groups, always-busy hours, a few layout checks,
-and phone and dark-theme smoke tests. Any page error fails the test.
+page with a request by phone number, keeping phone sign-in hidden until SMS
+is configured, a 1-on-1 with a friend, organization groups, always-busy
+hours, a few layout checks, and phone and dark-theme smoke tests. Any page
+error fails the test.
 
-It adds no dependency: it uses Playwright from `PLAYWRIGHT_PATH`
-(default `/opt/node22/lib/node_modules/playwright/index.mjs`) or an installed
-`playwright` package, and skips every test with a message when neither is
-there. Nothing reaches the network: sign-in is `fake-supabase.js`, and Google
+The committed Playwright dependency and Chromium installation are required.
+The browser suite and release check fail if either is missing. `PLAYWRIGHT_PATH` can point to
+another installation when needed. CI installs both from a clean checkout and
+runs `npm run release:check`. Nothing reaches the network: sign-in is `fake-supabase.js`, and Google
 and `/api/book` are stubbed. The setup is shared with the agent driver in
 `.claude/skills/run-hangout-planner/` (`session.mjs`).
 
@@ -230,10 +232,9 @@ so they follow you to your other devices and every group you open.
 
 ### Signing in
 
-Google, or your phone number: Waddle texts a one-time code (Supabase Auth
-`signInWithOtp`). Phone sign-in needs the Phone provider turned on in Supabase
-with an SMS provider such as Twilio; until then the app says it isn't
-switched on yet.
+Google sign-in is available. Phone sign-in is hidden until Supabase Phone Auth
+has an SMS provider and the complete text-code flow has been tested. Friend
+requests by phone number are available separately.
 
 ### Booking links
 

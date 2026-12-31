@@ -20,12 +20,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_PATH || "/opt/node22/lib/node_modules/playwright/index.mjs";
+export const PLAYWRIGHT_PATH = process.env.PLAYWRIGHT_PATH || "playwright";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Playwright's { chromium, devices }, or null when it isn't installed. */
 export async function loadPlaywright() {
-  for (const specifier of [PLAYWRIGHT_PATH, "playwright"]) {
+  for (const specifier of new Set([PLAYWRIGHT_PATH, "playwright"])) {
     try {
       const module = await import(specifier);
       const playwright = module.chromium ? module : module.default;

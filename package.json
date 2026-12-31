@@ -13,11 +13,13 @@
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "test": "node --test \"test/*.test.mjs\"",
-    "pretest:e2e": "npm run build",
-    "test:e2e": "node --test --test-concurrency=1 \"test/e2e/*.e2e.mjs\""
+    "pretest:e2e": "npm run build && npm run browser:check",
+    "test:e2e": "node --test --test-concurrency=1 \"test/e2e/*.e2e.mjs\"",
+    "browser:check": "node scripts/check-browser.mjs",
+    "release:check": "npm run typecheck && npm test && npm run test:e2e"
   },
   "dependencies": {
-    "@vercel/og": "0.8.5",
+    "@vercel/og": "1.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",
@@ -31,6 +33,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "playwright": "1.66.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"

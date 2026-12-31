@@ -123,6 +123,7 @@ import { provide, publish } from "./lib/store.js";
 const AUTH_CONFIG = {
   provider: "supabase",
   configured: true,
+  phoneSignInEnabled: false, // Enable only after SMS delivery is configured and tested.
   supabaseUrl: "https://xgsskeblzggrhxumiwdl.supabase.co",
   supabaseAnonKey: "sb_publishable_zo4Vdwq349r56YVFls5LRw_ff1Mx9G_",
   redirectUrl: window.location.origin + window.location.pathname,
@@ -529,7 +530,7 @@ function renderSignInGate() {
   // Already signed in: a sign-in button would only repeat it.
   const signedIn = Boolean(joining && session.memberOffer && ui.user);
   $("gateSignIn").hidden = outsider || signedIn;
-  $("gatePhone").hidden = outsider || signedIn;
+  $("gatePhone").hidden = !AUTH_CONFIG.phoneSignInEnabled || outsider || signedIn;
   $("gateTitle").textContent =
     outsider ? `${name} is only open to its members`
     : gate === "join" ? `Join ${name}`
@@ -3517,6 +3518,7 @@ $("googleSignInButton").addEventListener("click", async () => {
 
 $("gateSignIn").addEventListener("click", () => $("googleSignInButton").click());
 $("gatePhone").addEventListener("click", () => {
+  if (!AUTH_CONFIG.phoneSignInEnabled) return;
   openDialog(dialogs.account);
   $("phoneNumber").focus();
 });
@@ -3535,6 +3537,7 @@ function phoneAuthError(error) {
 
 $("phoneSignInForm").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!AUTH_CONFIG.phoneSignInEnabled) return;
   if (phoneLogin.busy) return;
   if (!supabaseClient) {
     showToast("Phone sign-in needs the Supabase keys first.");
@@ -3737,7 +3740,7 @@ function renderAccount(user) {
   $("accountStatusDot").style.background = signedIn ? "#64cf8b" : "#aaa7b5";
   $("googleSignInButton").hidden = signedIn;
   $("signupHint").hidden = signedIn;
-  $("phoneSignInForm").hidden = signedIn;
+  $("phoneSignInForm").hidden = !AUTH_CONFIG.phoneSignInEnabled || signedIn;
   $("signOutButton").hidden = !signedIn;
   $("deleteAccountArea").hidden = !signedIn;
   $("lifeBoardTokenArea").hidden = !signedIn;
@@ -3748,7 +3751,9 @@ function renderAccount(user) {
     ? viaPhone
       ? "Signed in with your phone number. Friends can find you by it."
       : "Signed in with Google. Calendar access is only requested when you connect a calendar."
-    : "Signing in with Google or your phone number keeps your name, friends and availability with you on every device.";
+    : AUTH_CONFIG.phoneSignInEnabled
+      ? "Signing in with Google or your phone number keeps your name, friends and availability with you on every device."
+      : "Signing in with Google keeps your name, friends and availability with you on every device.";
   renderChrome();
 }
 

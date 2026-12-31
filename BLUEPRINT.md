@@ -19,7 +19,7 @@ Live: https://hangout-planner-omega.vercel.app and https://hangout-planner-cuacu
 | Offline / install | Service worker and manifest (installable on a phone home screen) | `sw.js`, `manifest.webmanifest`, `lib/pwa.js` |
 | Server | Vercel functions | `api/workspace.js` (groups), `api/push.js`, `api/notify.js`, `api/cron.js` (notifications), `api/page.js`, `api/og.js` (link previews), `api/groups.js`, `api/calendar.js` (ICS links), `api/google.js` (Google sync), `api/book.js` (booking links), `api/_email.js` (booking emails) |
 | Database | Supabase Postgres with row-level security | Tables: `workspaces`, `profiles`, `friend_requests`, `calendar_shares`, `sharing_settings`, `friend_upkeep`, `presence`, `booking_pages`, `bookings`, `google_tokens`, `push_subscriptions`, `notification_log`. Schema in `supabase/schema.sql`; policy checks in `supabase/rls-*.sql` |
-| Sign-in | Google, or a texted code to your phone, through Supabase Auth | `app.js` (`signInWithOAuth`, `signInWithOtp`/`verifyOtp`), `lib/phone.js` |
+| Sign-in | Google through Supabase Auth; text-code option hidden until SMS delivery is configured and tested | `app.js` (`signInWithOAuth`, dormant `signInWithOtp`/`verifyOtp`), `lib/phone.js` |
 | Hosting | Vercel project `hangout-planner`, deploys `master` automatically | `vercel.json` |
 
 ### Settings the live site needs (Vercel environment variables)
@@ -42,7 +42,7 @@ Status key: ✅ proven by an automated browser test · 🧪 proven by unit/API t
 | Feature | Where | Proven by | Status |
 |---|---|---|---|
 | Demo group loads with no errors | `app.js` | e2e "loads the demo group" | ✅ |
-| Sign in with a phone number (texted code) | Account dialog, sign-in gate | e2e "sign in with a phone number and a texted code" (fake Supabase) | ✅ in the app; 🙋 needs Phone sign-in turned on in Supabase with an SMS provider |
+| Sign in with a phone number (texted code) | Hidden in account dialog and sign-in gate | e2e "phone sign-in stays hidden until SMS is configured" and "phone choices stay hidden when app JavaScript does not load" | ⏳ hidden in source; needs an SMS provider and tested delivery before enabling |
 | Opening a group needs sign-in or its invite link (when the database is on) | `api/workspace.js` 401 gate | e2e "sign-in gate" (signed out: the gate, nothing loaded or saved; signed in: the group opens), with `/api/workspace` answering as it does with a database; `api`, `groups-api` tests | ✅ |
 | Create, rename and switch between groups | "Your groups", `lib/groups.js`, `api/groups.js` | e2e "create a group, rename it, switch…"; `groups-api`, `groups-sync` tests | ✅ |
 | Invite link, add a placeholder person, remove someone | People dialog, `lib/membership.js` | e2e "invite link, a placeholder person, and removing people"; `membership` tests | ✅ |
@@ -184,7 +184,7 @@ Done when: all rows are ✅ except the 🙋 ones, and both test commands pass. D
 1. ~~**Reconnect Google once**~~ Done: the server holds a Google connection saved 2026-09-25 with the live keys.
 2. **Turn on phone features** (new, 2026-09-26):
    - ~~Run the updated `supabase/schema.sql`, then `supabase/rls-test.sql`~~ Done: the schema is on the live project, and the request/profile rules checks passed 26/26 on 2026-10-19 (plus 24/24 for sharing on 2026-10-01). Friend requests by phone work now.
-   - Supabase → Authentication → Sign In / Providers → **Phone**: turn it on and connect an SMS provider (Twilio, MessageBird, Vonage or Textlocal; each needs its own account and costs a little per text). Until then, "Text me a code" says phone sign-in isn't switched on yet.
+   - Supabase → Authentication → Sign In / Providers → **Phone**: turn it on and connect an SMS provider. Test code delivery and verification before enabling the hidden phone sign-in UI.
 3. **Two-account test with a friend**: both sign in, add each other, check sharing levels, private events, Free now, a shared plan, and the group calendar. Open your booking link in a private window; Google events should show as unavailable.
 4. **Google's "unverified app" warning**: add friends as test users in Google Cloud (quick), or apply for verification (weeks).
 5. **Booking emails** (optional): buy a domain, create a free Resend account, then add `RESEND_API_KEY` and `BOOKING_EMAIL_FROM` in Vercel.

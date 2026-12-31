@@ -74,7 +74,7 @@
             <button class="primary-button full" type="submit">Join as a guest</button>
           </form>
           <button class="primary-button full" type="button" id="gateSignIn">Continue with Google</button>
-          <button class="outline-button full" type="button" id="gatePhone">Use my phone number</button>
+          <button class="outline-button full" type="button" id="gatePhone" hidden>Use my phone number</button>
           <p class="auth-note">New to Waddle? Continuing creates a free account. Google Calendar access is optional and requested separately.</p>
           <p class="form-hint gate-note" id="gateNote"></p>
           <a class="text-button" href="/">Just looking? Try the demo group</a>
@@ -332,7 +332,7 @@
       <div class="account-status"><span class="account-status-dot" id="accountStatusDot"></span><div><strong id="accountStatus">Not signed in</strong><small id="accountStatusDetail">Your local planner session is active.</small></div></div>
       <button class="google-button" id="googleSignInButton"><span class="google-logo">G</span> Continue with Google</button>
       <p class="form-hint" id="signupHint">New to Waddle? Google will create your account. Calendar access is optional and requested separately.</p>
-      <form id="phoneSignInForm" class="phone-signin">
+      <form id="phoneSignInForm" class="phone-signin" hidden>
         <p class="auth-divider"><span>or use your phone</span></p>
         <label class="field-label" for="phoneNumber">Phone number</label>
         <div class="copy-row">
@@ -493,7 +493,7 @@
       <p class="dialog-copy">Friends don't need a group. Add someone by email or phone number, see what they choose to share, and plan a 1-on-1.</p>
       <div id="friendsPanel">
         <div id="friendsSignedOut" hidden>
-          <p class="form-hint">Friends need an account, so only the two of you can see what you share. Sign in with Google or your phone number.</p>
+          <p class="form-hint">Friends need an account, so only the two of you can see what you share. Sign in with Google.</p>
           <button class="primary-button full" id="friendsSignInButton" type="button">Sign in</button>
         </div>
         <div id="friendsSignedIn" hidden>

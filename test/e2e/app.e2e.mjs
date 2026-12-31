@@ -5,7 +5,7 @@
 // same stubs as the driver (.claude/skills/run-hangout-planner/session.mjs):
 // fake-supabase.js for a signed-in account, and routed /api/google and Google
 // Calendar answers. Nothing reaches the network. If Playwright isn't
-// installed, every test is skipped with a message instead of failing.
+// installed, the release preflight fails before this suite starts.
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +24,8 @@ function freePort() {
     const probe = createServer();
     probe.unref();
     probe.on("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
+    // The dev server listens on the default dual-stack address, so probe that same address.
+    probe.listen(0, "::", () => {
       const { port } = probe.address();
       probe.close(() => resolve(port));
     });
@@ -70,7 +71,9 @@ before(async () => {
   }
   // Two servers: demo mode for most flows, and one that runs the real API
   // handlers against scripts/fake-supabase.mjs (tests with `db: true`).
-  const [demo, withDb] = await Promise.all([startServer(), startServer({ WADDLE_FAKE_DB: "1" })]);
+  // Reserve the second free port after the first server is listening.
+  const demo = await startServer();
+  const withDb = await startServer({ WADDLE_FAKE_DB: "1" });
   ({ server: state.server, base: state.base } = demo);
   ({ server: state.dbServer, base: state.dbBase } = withDb);
 });
@@ -306,8 +309,8 @@ describe("group view", () => {
   browserTest("Tablemate pick: the owner pastes a pick, checks it, then Accept makes it the plan's place", {}, async ({ page, go }) => {
     await go("/");
     await planAndPick(page, { activity: "Dinner out", location: "" });
-    await page.reload();
-    await page.waitForSelector("#tablematePickButton");
+    await go("/");
+    await page.locator("#tablematePickButton").evaluate((button) => button.scrollIntoView({ behavior: "instant", block: "center" }));
     await page.click("#tablematePickButton");
     const pick = { format: "tablemate-winner", v: 1, placeId: "ov-noodle1", placeName: "Noodle House", decidedBy: "owner", yes: 3, going: 4 };
     await page.fill("#tablematePickText", JSON.stringify(pick));
@@ -324,7 +327,8 @@ describe("group view", () => {
   browserTest("Tablemate pick: junk is refused and Accept stays off", {}, async ({ page, go }) => {
     await go("/");
     await planAndPick(page, { activity: "Dinner out", location: "" });
-    await page.reload();
+    await go("/");
+    await page.locator("#tablematePickButton").evaluate((button) => button.scrollIntoView({ behavior: "instant", block: "center" }));
     await page.click("#tablematePickButton");
     await page.fill("#tablematePickText", '{"format":"tablemate-winner","v":1,"placeId":"ov-x","placeName":"X","decidedBy":"owner","yes":5,"going":2}');
     await page.click("#tablematePickRead");
@@ -337,6 +341,7 @@ describe("group view", () => {
     await page.click("#watchNightButton");
     assert.ok(await page.locator("#watchNightDialog[open]").count(), "the import dialog opens");
     await page.setInputFiles("#watchNightFile", { name: "night.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(night)) });
+    await page.waitForFunction(() => /Alien \(1979\): 3 votes/.test(document.querySelector("#watchNightPreviewText")?.textContent || ""));
     assert.match(await page.locator("#watchNightPreviewText").innerText(), /Alien \(1979\): 3 votes/);
     assert.equal(await page.locator("#watchNightAdd").isDisabled(), false);
     await page.click("#watchNightAdd");
@@ -348,6 +353,7 @@ describe("group view", () => {
     await go("/");
     await page.click("#watchNightButton");
     await page.setInputFiles("#watchNightFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"format":"tablemate-winner","v":1}') });
+    await page.waitForFunction(() => /can't be used/.test(document.querySelector("#watchNightPreviewText")?.textContent || ""));
     assert.match(await page.locator("#watchNightPreviewText").innerText(), /can't be used/);
     assert.equal(await page.locator("#watchNightAdd").isDisabled(), true);
   });
@@ -356,6 +362,7 @@ describe("group view", () => {
     const file = { app: "constellations", version: 1, exportedAt: "2026-12-24T00:00:00.000Z", timeZone: "America/Toronto", people: [{ ref: "a1", busy: [{ start: "2026-12-26T14:00:00.000Z", end: "2026-12-26T15:00:00.000Z" }] }] };
     await page.click("#constellationsButton");
     await page.setInputFiles("#constellationsFile", { name: "export.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+    await page.waitForFunction(() => /Nothing has been added/.test(document.querySelector("#constellationsPreviewText")?.textContent || ""));
     assert.match(await page.locator("#constellationsPreviewText").innerText(), /1 person, 1 busy block, times in America\/Toronto\. Nothing has been added\./);
   });
 
@@ -363,6 +370,7 @@ describe("group view", () => {
     await go("/");
     await page.click("#constellationsButton");
     await page.setInputFiles("#constellationsFile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"app":"other","version":1}') });
+    await page.waitForFunction(() => /can't be used/.test(document.querySelector("#constellationsPreviewText")?.textContent || ""));
     assert.match(await page.locator("#constellationsPreviewText").innerText(), /can't be used/);
   });
 
@@ -1240,7 +1248,12 @@ describe("settings", () => {
     const memberBefore = await page.evaluate(() => localStorage.getItem("gatherly-member-id"));
 
     await page.locator("#settingsButton").click();
-    await Promise.all([page.waitForEvent("load"), page.locator("#resetLocal").click()]);
+    // The reset schedules a reload after its toast; confirm that navigation
+    // starts, then wait for the app and verify the cleared state below.
+    await Promise.all([
+      page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout: 20000 }),
+      page.locator("#resetLocal").click(),
+    ]);
     await page.locator("#calendarGrid .slot").first().waitFor({ state: "attached" });
     await page.waitForLoadState("networkidle");
     const after = await page.evaluate(() => ({
@@ -2273,36 +2286,28 @@ describe("friends without a group", () => {
     assert.equal(row.recipient_id, DANA);
   });
 
-  browserTest("sign in with a phone number and a texted code", { signedIn: true, as: "none" }, async ({ page, go }) => {
+  browserTest("phone choices stay hidden when app JavaScript does not load", {}, async ({ page, go }) => {
+    await page.route("**/app.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+    await go("/", { app: false });
+    assert.equal(await page.locator("#gatePhone").evaluate((button) => button.hidden), true);
+    assert.equal(await page.locator("#phoneSignInForm").isHidden(), true);
+  });
+
+  browserTest("phone sign-in stays hidden until SMS is configured", { signedIn: true, as: "none" }, async ({ page, go }) => {
     await go("/");
+    assert.equal(await page.locator("#gatePhone").isHidden(), true);
+    await page.evaluate(() => document.querySelector("#gatePhone").click());
+    assert.equal(await page.locator("#accountDialog").evaluate((dialog) => dialog.open), false);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), "phoneNumber");
     await page.locator("#friendsButton").click();
     assert.equal(await page.locator("#friendsSignedIn").isHidden(), true);
     await page.locator("#friendsSignInButton").click();
     await page.locator("#accountDialog").waitFor();
-    await page.fill("#phoneNumber", "555");
-    await page.locator("#phoneSendCode").click();
-    await toastSays(page, /doesn't look like a phone number/);
-    await page.fill("#phoneNumber", "416 555 0123");
-    await page.locator("#phoneSendCode").click();
-    await page.locator("#phoneCodeRow").waitFor();
-    assert.match(await page.locator("#phoneHint").innerText(), /texted a code to \+1 416 555 0123/);
-    const sends = await page.evaluate(() => window.__calls.filter((call) => call[1] === "signInWithOtp"));
-    assert.deepEqual(sends, [["auth", "signInWithOtp", "+14165550123"]]);
-    await page.fill("#phoneCode", "000000");
-    await page.locator("#phoneVerify").click();
-    await toastSays(page, /That code didn't work/);
-    await page.fill("#phoneCode", "123 456");
-    await page.locator("#phoneVerify").click();
-    await toastSays(page, /Signed in/);
-    await page.waitForFunction(() => !document.querySelector("#accountDialog").open);
-    await page.locator("#friendsButton").click();
-    await page.locator("#friendsSignedIn").waitFor();
-    await page.locator("#friendsDialog .close-dialog").click();
-    await page.locator("#accountButton").click();
-    await page.locator("#openAccountFromProfile").click();
-    assert.equal(await page.locator("#accountStatus").innerText(), "Signed in");
-    assert.match(await page.locator("#accountStatusDetail").innerText(), /\+1 416 555 0123/);
+    assert.equal(await page.locator("#googleSignInButton").isVisible(), true);
     assert.equal(await page.locator("#phoneSignInForm").isHidden(), true);
+    assert.doesNotMatch(await page.locator("#authNote").innerText(), /signing in with Google or your phone number/i);
+    const sends = await page.evaluate(() => window.__calls.filter((call) => call[1] === "signInWithOtp"));
+    assert.deepEqual(sends, []);
   });
 
   browserTest("a 1-on-1 with a friend: free together, plan it, and it's the same space every time", { signedIn: true }, async ({ page, go, open }) => {
@@ -3240,6 +3245,7 @@ describe("bucket list: how it went", () => {
     await page.locator("#someday").waitFor({ state: "visible" });
     const row = page.locator("#somedayList li.done", { hasText: "Hot springs weekend" });
     await row.locator("[data-someday-evidence-for]").fill("Snow on the drive, worth it");
+    await row.locator("[data-someday-evidence]").evaluate((button) => button.scrollIntoView({ behavior: "instant", block: "center" }));
     await row.locator("[data-someday-evidence]").click();
     await toastSays(page, /Saved how it went/);
     await page.locator("#somedayList li.done", { hasText: "How it went: Snow on the drive" }).waitFor();
