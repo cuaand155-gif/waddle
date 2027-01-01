@@ -179,5 +179,12 @@ describe("double taps on toggles", () => {
     const plan = (await savedState(page)).plans.find((entry) => entry.rsvp?.answers);
     const mine = Object.values(plan?.rsvp?.answers || {});
     assert.ok(mine.includes("yes"), `expected Yes after a double tap, saved answers: ${JSON.stringify(plan?.rsvp?.answers)}`);
+
+    // A deliberate tap on Yes a few seconds later is the normal toggle: it clears the answer, as it always has.
+    await settle(page, 2500);
+    await page.locator('[data-rsvp="yes"]').click();
+    await settle(page, 800);
+    const later = (await savedState(page)).plans.find((entry) => entry.rsvp?.answers);
+    assert.deepEqual(Object.values(later?.rsvp?.answers || {}), [], "a later, deliberate tap on Yes clears it");
   });
 });

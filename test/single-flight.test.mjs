@@ -85,3 +85,29 @@ test("a double tap on Yes: two saves in a row undo each other, one save does not
   await Promise.all([tap("yes"), tap("yes")]);
   assert.equal(saved.rsvp.answers.ana, "yes");
 });
+
+test("a failed save releases the key, so the next tap saves", async () => {
+  let runs = 0;
+  const save = singleFlight(async () => {
+    runs += 1;
+    if (runs === 1) throw new Error("offline");
+  });
+  await assert.rejects(save());
+  await save();
+  assert.equal(runs, 2);
+});
+
+test("a save that hangs releases the key after maxMs, so a retry is not blocked", async () => {
+  let runs = 0;
+  const save = singleFlight(() => {
+    runs += 1;
+    return new Promise(() => {});
+  }, () => "yes", 20);
+  save();
+  save();
+  assert.equal(runs, 1);
+  await tick();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  save();
+  assert.equal(runs, 2);
+});
