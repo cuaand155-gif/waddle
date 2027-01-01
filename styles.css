@@ -898,3 +898,9 @@ dialog .inline-note{margin-top:12px}
 :root * {
   font-variant-numeric: tabular-nums !important;
 }
+
+/* Narrow phones and large text: keep status cards inside their box */
+@media(max-width:620px){.status-card{min-width:0}.status-card>div:not(.status-icon){min-width:0;flex:1 1 auto}.status-card .text-button{white-space:normal;text-align:right;flex:none}}
+@media(max-width:620px){#ideaSuggestions button{white-space:normal;max-width:100%;text-align:left}}
+@media(max-width:620px){.idea-card{grid-template-columns:100px minmax(0,1fr)}.idea-card .idea-content{min-width:0}}
+@media(max-width:480px){.idea-card{grid-template-columns:minmax(0,1fr)}.idea-card .idea-image{height:100px}}
