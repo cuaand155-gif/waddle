@@ -25,7 +25,7 @@ function freePort() {
     probe.unref();
     probe.on("error", reject);
     // The dev server listens on the default dual-stack address, so probe that same address.
-    probe.listen(0, "::", () => {
+    probe.listen(0, () => {
       const { port } = probe.address();
       probe.close(() => resolve(port));
     });
