@@ -904,3 +904,12 @@ dialog .inline-note{margin-top:12px}
 @media(max-width:620px){#ideaSuggestions button{white-space:normal;max-width:100%;text-align:left}}
 @media(max-width:620px){.idea-card{grid-template-columns:100px minmax(0,1fr)}.idea-card .idea-content{min-width:0}}
 @media(max-width:480px){.idea-card{grid-template-columns:minmax(0,1fr)}.idea-card .idea-image{height:100px}}
+
+/* Phone and touch: controls at least 44 px tall or wide */
+@media (max-width:620px), (pointer:coarse){.text-button,.outline-button,.view-tab,.icon-button{min-height:44px}.text-button{padding-left:8px;padding-right:8px}.week-switcher button{width:44px;height:44px}.mobile-menu{min-width:44px;min-height:44px;display:grid;place-items:center}}
+@media (max-width:620px), (pointer:coarse){.icon-button{min-width:44px}.breadcrumb-switch{min-height:44px}.top-actions{flex:none;gap:4px}.breadcrumb{min-width:0}}
+@media (max-width:620px){.status-icon{flex:none}.status-card>div:not(.status-icon){min-width:0;flex:1 1 auto}}
+@media (max-width:620px), (pointer:coarse){.icon-button{min-height:44px}}
+@media (max-width:620px){.topbar{padding-left:14px;padding-right:14px}}
+@media (max-width:420px){.status-card{flex-wrap:wrap}.status-card>div:not(.status-icon){flex:1 1 120px}.status-card .text-button{margin-left:0}}
+@media (max-width:420px){.topbar{height:auto;min-height:62px;flex-wrap:wrap;row-gap:8px;padding-top:10px;padding-bottom:10px}.breadcrumb{order:3;flex:1 1 100%;justify-content:center}}

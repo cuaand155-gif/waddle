@@ -2152,7 +2152,7 @@ describe("home screen app", () => {
       await page.reload();
       await page.locator("#calendarGrid .slot").first().waitFor({ state: "attached", timeout: 10000 });
       await page.waitForFunction(() => document.querySelector("#syncState")?.textContent === "OFFLINE");
-      await toastSays(page, /Working offline — changes stay on this device/);
+      await toastSays(page, /Working offline, changes stay on this device/);
       assert.equal(await page.locator("#workspaceName").innerText(), "Weekend crew");
       assert.ok((await page.locator("#peopleGrid .person-card").count()) >= 4, "the group from this device's copy");
     } finally {

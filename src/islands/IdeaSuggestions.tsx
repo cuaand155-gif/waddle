@@ -61,10 +61,10 @@ export function IdeaSuggestions() {
 
   return (
     <section id="ideaSuggestions" aria-label="Idea suggestions" className="mb-4 rounded-2xl border border-border bg-card p-4">
-      <div className="mb-2 flex items-center gap-2">
-        <Sparkles aria-hidden="true" className="size-4 text-primary" />
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Sparkles aria-hidden="true" className="size-4 shrink-0 text-primary" />
         <h3 className="m-0 text-sm font-semibold">Need ideas?</h3>
-        <span className="text-xs text-muted-foreground">Tap one to add it for the group to vote on.</span>
+        <span className="basis-full text-xs text-muted-foreground">Tap one to add it for the group to vote on.</span>
       </div>
       <div className="flex flex-wrap gap-2" data-activity-suggestions>
         {ideas.map((idea) => (
@@ -72,6 +72,7 @@ export function IdeaSuggestions() {
             key={idea.title}
             variant="outline"
             size="sm"
+            className="h-auto min-h-11 max-w-full justify-start whitespace-normal py-2 text-left"
             title={idea.description}
             data-suggest-idea={idea.title}
             onClick={() => actions.addIdea({ title: idea.title, description: idea.description, tag: idea.tag })}
