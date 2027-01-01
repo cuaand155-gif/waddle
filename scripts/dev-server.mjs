@@ -177,7 +177,7 @@ const server = createServer(async (request, response) => {
   await serveStatic(/^\/book\/[^/]+$/.test(url.pathname) ? "/book.html" : url.pathname, response);
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.WADDLE_HOST || undefined, () => {
   const configured = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
   console.log(`Waddle running at http://localhost:${PORT}`);
   console.log(FAKE_DB ? "Persistence: in-memory fake database (WADDLE_FAKE_DB=1)" : configured ? "Persistence: Supabase" : "Persistence: demo mode (no SUPABASE_* env vars set)");
