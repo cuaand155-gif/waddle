@@ -35,6 +35,7 @@ import {
   whoIsFree,
   widenCoverage,
 } from "./lib/planner.js";
+import { singleFlight } from "./lib/single-flight.js";
 import { applyMembership, findMemberForParty, linkMemberToParty, normalizeEmail, planManualClaim, resolveMembership } from "./lib/membership.js";
 import { INVITE_MESSAGES, INVITE_PARAM, PENDING_INVITE_KEY, codeFromInput, createFriendInvite, inviteLinkFrom, redeemFriendInvite } from "./lib/invites.js";
 import { createFriendStore, describeParty, partitionRequests, profileIdsFor, recipientFor, rejectionFor } from "./lib/friends.js";
@@ -1575,7 +1576,7 @@ function renderSomeday() {
     : '<li class="empty-note">Nothing yet. Add the first thing you\'d like to do.</li>';
 }
 
-$("somedayForm").addEventListener("submit", async (event) => {
+$("somedayForm").addEventListener("submit", singleFlight(async (event) => {
   event.preventDefault();
   const title = $("somedayInput").value.trim();
   if (!title || !somedayEnabled() || session.guest) return;
@@ -1594,7 +1595,7 @@ $("somedayForm").addEventListener("submit", async (event) => {
     $("somedayCost").value = "";
     showToast("Added to the bucket list.");
   }
-});
+}, () => "submit"));
 
 $("somedayList").addEventListener("change", async (event) => {
   const select = event.target.closest("[data-someday-organizer]");
@@ -1923,7 +1924,7 @@ provide("editPlan", () => {
   ui.pendingWindow = null;
   openPlanDialog(currentPlan());
 });
-provide("pickTime", (start, end) => pickPlanTime(new Date(start), end || null));
+provide("pickTime", singleFlight((start, end) => pickPlanTime(new Date(start), end || null)));
 provide("toggleVotes", () => {
   ui.voteOpen = !ui.voteOpen;
   renderPlan();
@@ -1939,7 +1940,7 @@ provide("deleteComment", async (id) => {
 });
 
 /** Together: a memory on a finished plan's stamp. Returns whether it was saved. */
-provide("addMemory", async (stamp, text) => {
+provide("addMemory", singleFlight(async (stamp, text) => {
   const body = String(text || "").replace(/\s+/g, " ").trim().slice(0, MEMORY_TEXT);
   if (!body || !stamp?.planId || !stamp?.at || !me()) return false;
   const id = createId("mem");
@@ -1951,7 +1952,7 @@ provide("addMemory", async (stamp, text) => {
     { note: `${displayName()} wrote a memory` }
   );
   return (session.state.memories || []).some((memory) => memory.id === id);
-});
+}));
 
 provide("deleteMemory", async (id) => {
   await mutate((draft) => {
@@ -1961,7 +1962,7 @@ provide("deleteMemory", async (id) => {
 });
 
 /** Returns whether the comment landed, so the card can give the words back if it didn't (offline guest, a lost race). */
-provide("addComment", async (text) => {
+provide("addComment", singleFlight(async (text) => {
   const planId = currentPlan()?.id;
   if (!text || !planId || !me()) return false;
   const id = createId("c");
@@ -1973,7 +1974,7 @@ provide("addComment", async (text) => {
     { note: `${displayName()} commented on the plan` }
   );
   return (planIn(session.state, planId)?.comments || []).some((comment) => comment.id === id);
-});
+}));
 
 /** Suggested windows plus any time someone has voted for, most votes first (five, or `all`). */
 function timeOptionsForPlan(plan, { all = false } = {}) {
@@ -3604,7 +3605,7 @@ $("joinAsGuestInstead").addEventListener("click", () => {
   $("guestName").focus();
 });
 
-$("guestJoinForm").addEventListener("submit", async (event) => {
+$("guestJoinForm").addEventListener("submit", singleFlight(async (event) => {
   event.preventDefault();
   const name = $("guestName").value.replace(/\s+/g, " ").trim();
   if (!name) return;
@@ -3612,7 +3613,7 @@ $("guestJoinForm").addEventListener("submit", async (event) => {
   button.disabled = true;
   await joinAsGuest(name);
   button.disabled = false;
-});
+}, () => "submit"));
 
 $("claimManagerButton").addEventListener("click", async () => {
   const pass = guestPass();
@@ -3851,7 +3852,7 @@ for (const input of document.querySelectorAll('input[name="timing"]')) {
   });
 }
 
-$("tentativePlanForm").addEventListener("submit", async (event) => {
+$("tentativePlanForm").addEventListener("submit", singleFlight(async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
   const plan = {
@@ -3925,11 +3926,11 @@ $("tentativePlanForm").addEventListener("submit", async (event) => {
   // Tell the group once (people with notifications on get a push).
   if (saved && picked && picked.chosen !== previous?.chosen) announce("time-chosen", plan.id);
   else if (saved && !previous) announce("plan-proposed", plan.id);
-});
+}, () => "submit"));
 
 // A suggested time is a time option with your vote on it, so everyone (guests too) can vote for it.
 // Returns true once it's added, so the card can close its form.
-provide("suggestTime", async (day, from) => {
+provide("suggestTime", singleFlight(async (day, from) => {
   const start = new Date(`${day}T${from}`);
   if (Number.isNaN(start.getTime())) return showToast("Pick a day and a time."), false;
   if (start <= new Date()) return showToast("Pick a time that hasn't happened yet."), false;
@@ -3944,9 +3945,9 @@ provide("suggestTime", async (day, from) => {
   renderPlan();
   showToast(`Suggested ${formatDayStamp(start)} at ${formatClock(start)}, with your vote. Others can vote on it now.`);
   return true;
-});
+}));
 
-provide("rsvp", async (answer, note) => {
+provide("rsvp", singleFlight(async (answer, note) => {
   let result = null;
   const planId = currentPlan()?.id;
   await mutate((draft) => {
@@ -3958,7 +3959,7 @@ provide("rsvp", async (answer, note) => {
   });
   if (note !== undefined) return showToast(result ? "Reason saved." : "Reason saved, once you answer maybe or can’t make it.");
   showToast(result === "yes" ? "You’re going." : result === "maybe" ? "Marked as maybe." : result === "no" ? "Got it — you can’t make it." : "Answer cleared.");
-});
+}));
 
 provide("removePlan", async () => {
   const removing = currentPlan();
@@ -3970,7 +3971,7 @@ provide("removePlan", async () => {
   showToast("Plan removed.");
 });
 
-provide("addPlace", async (name, url = "") => {
+provide("addPlace", singleFlight(async (name, url = "") => {
   const clean = String(name || "").replace(/\s+/g, " ").trim();
   if (!clean) return showToast("Type a place first."), false;
   const planId = currentPlan()?.id;
@@ -3980,13 +3981,13 @@ provide("addPlace", async (name, url = "") => {
   });
   showToast(`Added ${clean}, with your vote.`);
   return true;
-});
+}));
 // People who have left the group but still have a share on a bill (lib/split.js).
 function formerIds() {
   return [...(session.state.formerMemberIds || []), ...(session.state.removedMemberIds || [])];
 }
 // Bill: the payer or anyone in the group can save the amounts; each person marks only their own share paid.
-provide("saveBill", async (fields) => {
+provide("saveBill", singleFlight(async (fields) => {
   if (session.guest) return false;
   const planId = currentPlan()?.id;
   // Current members and people who have left (their shares stay on the bill).
@@ -4000,7 +4001,7 @@ provide("saveBill", async (fields) => {
   }, { note: "Bill saved" });
   showToast("Bill saved.");
   return true;
-});
+}));
 provide("clearBill", async () => {
   if (session.guest) return;
   const planId = currentPlan()?.id;
@@ -4027,7 +4028,7 @@ async function tablemateToken() {
   const { data } = (await supabaseClient?.auth.getSession()) || {};
   return data?.session?.access_token || "";
 }
-provide("loadTablemate", async (blendId) => {
+provide("loadTablemate", singleFlight(async (blendId) => {
   const token = await tablemateToken();
   if (!token || !AUTH_CONFIG.configured) return { error: "Sign in to use Tablemate." };
   const out = { linked: null, group: null, error: "" };
@@ -4044,16 +4045,16 @@ provide("loadTablemate", async (blendId) => {
     out.error = "Couldn't reach Tablemate just now. Try again.";
   }
   return out;
-});
-provide("addTablematePicks", async (picks) => {
+}));
+provide("addTablematePicks", singleFlight(async (picks) => {
   const planId = currentPlan()?.id;
   await mutate((draft) => {
     const plan = planIn(draft, planId);
     if (plan) plan.places = addFoodPicks(plan.places || [], picks, memberId);
   });
   showToast(`Added ${picks.length} from Tablemate.`);
-});
-provide("setFoodBlend", async (blendId) => {
+}));
+provide("setFoodBlend", singleFlight(async (blendId) => {
   const planId = currentPlan()?.id;
   const id = foodBlendId(blendId);
   if (String(blendId || "").trim() && !id) return showToast("That isn't a Tablemate group id."), false;
@@ -4062,9 +4063,9 @@ provide("setFoodBlend", async (blendId) => {
     if (plan) Object.assign(plan, setFoodBlend(plan, id));
   });
   return true;
-});
+}));
 // A group pick: the plan takes the place, and Tablemate is told too (only the blend's owner gets through).
-provide("pickTablemateGroupPlace", async (pick) => {
+provide("pickTablemateGroupPlace", singleFlight(async (pick) => {
   const token = await tablemateToken();
   const planId = currentPlan()?.id;
   const blendId = foodBlendId(currentPlan()?.foodBlendId);
@@ -4083,15 +4084,15 @@ provide("pickTablemateGroupPlace", async (pick) => {
     fetch(call.url, call.init).catch(() => {});
   }
   showToast(`Picked ${pick.name}.`);
-});
+}));
 
-provide("votePlace", async (id) => {
+provide("votePlace", singleFlight(async (id) => {
   const planId = currentPlan()?.id;
   await mutate((draft) => {
     const plan = planIn(draft, planId);
     if (plan) plan.places = togglePlaceVote(plan.places || [], id, memberId);
   });
-});
+}));
 provide("removePlace", async (id) => {
   const planId = currentPlan()?.id;
   await mutate((draft) => {
@@ -4101,7 +4102,7 @@ provide("removePlace", async (id) => {
     if (plan.chosenPlace === id && !plan.places.some((place) => place.id === id)) Object.assign(plan, pickPlace(plan, null));
   });
 });
-provide("pickPlace", async (id) => {
+provide("pickPlace", singleFlight(async (id) => {
   if (session.guest) return;
   const planId = currentPlan()?.id;
   let name = "";
@@ -4114,7 +4115,7 @@ provide("pickPlace", async (id) => {
     name = next.location;
   });
   showToast(id ? `Picked ${name}.` : "Place cleared.");
-});
+}));
 
 // Tablemate pick (lib/winner-accept.js): only the plan's owner sees the button; nothing is added until Accept.
 let pendingWinner = null;
@@ -4204,7 +4205,7 @@ $("constellationsFile").addEventListener("change", async (event) => {
   $("constellationsPreviewText").textContent = `${people}, ${blocks}, times in ${summary.timeZone}. Nothing has been added.`;
 });
 
-provide("voteTime", async (key) => {
+provide("voteTime", singleFlight(async (key) => {
   const planId = currentPlan()?.id;
   const adding = !(planIn(session.state, planId)?.timeVotes?.[key] || []).includes(memberId);
   await mutate((draft) => {
@@ -4213,7 +4214,7 @@ provide("voteTime", async (key) => {
     plan.timeVotes = toggleTimeVote(plan.timeVotes, key, memberId);
   });
   showToast(adding ? "Vote added." : "Vote removed.");
-});
+}));
 
 /**
  * Pencils the plan in at `chosen`. A suggestion is the whole free stretch,
@@ -4796,7 +4797,7 @@ $("copyFriendInvite").addEventListener("click", async () => {
   }
 });
 
-$("acceptInviteForm").addEventListener("submit", async (event) => {
+$("acceptInviteForm").addEventListener("submit", singleFlight(async (event) => {
   event.preventDefault();
   const field = $("acceptInviteField");
   const code = codeFromInput(field.value);
@@ -4806,7 +4807,7 @@ $("acceptInviteForm").addEventListener("submit", async (event) => {
   }
   field.value = "";
   await redeemInviteCode(code);
-});
+}, () => "submit"));
 
 function friendError(error) {
   const message = String(error?.message || "");
@@ -4924,7 +4925,7 @@ for (const tab of document.querySelectorAll(".people-tab")) {
   });
 }
 
-$("friendForm").addEventListener("submit", async (event) => {
+$("friendForm").addEventListener("submit", singleFlight(async (event) => {
   event.preventDefault();
   const name = $("friendName").value.trim();
   const email = $("friendEmail").value.trim();
@@ -4957,7 +4958,7 @@ $("friendForm").addEventListener("submit", async (event) => {
   event.target.reset();
   renderSavedPeople();
   await shareInvite(`${name} added.`);
-});
+}, () => "submit"));
 
 $("groupForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -5108,7 +5109,7 @@ $("removeIdeaPhoto").addEventListener("click", () => previewIdeaPhoto(""));
 /* Ideas from "Need ideas?" and "Happening near you" (src/islands/IdeaSuggestions.tsx) */
 
 /** Adds a suggested activity or event as an idea with your vote on it. Returns whether it was added. */
-provide("addIdea", async ({ title, description = "", location = "", tag = "" }) => {
+provide("addIdea", singleFlight(async ({ title, description = "", location = "", tag = "" }) => {
   if (session.guest || !String(title || "").trim()) return false;
   const fields = { title: String(title).trim().slice(0, 80), description: String(description).slice(0, 280), location: String(location).slice(0, 80), tag: String(tag).toUpperCase().slice(0, 24) };
   if (session.state.ideas.some((idea) => idea.title.toLowerCase() === fields.title.toLowerCase())) {
@@ -5125,7 +5126,7 @@ provide("addIdea", async ({ title, description = "", location = "", tag = "" }) 
   await mutate(apply, { note: `New idea: ${fields.title}` });
   showToast("Idea added — your vote is on it.");
   return true;
-});
+}));
 
 /** Where the group usually meets: shared with the group, used only to look up events. */
 provide("setCity", async (city) => {
@@ -5150,7 +5151,7 @@ provide("loadEvents", async (city) => {
   }
 });
 
-$("ideaForm").addEventListener("submit", async (event) => {
+$("ideaForm").addEventListener("submit", singleFlight(async (event) => {
   event.preventDefault();
   const fields = {
     title: $("ideaTitle").value.trim(),
@@ -5181,7 +5182,7 @@ $("ideaForm").addEventListener("submit", async (event) => {
   await mutate(apply, { note: editingId ? `Idea updated: ${fields.title}` : `New idea: ${fields.title}` });
   dialogs.idea.close();
   showToast(editingId ? "Idea updated." : "Idea added — your vote is on it.");
-});
+}, () => "submit"));
 
 $("deleteIdea").addEventListener("click", async () => {
   const id = ui.editingIdeaId;
