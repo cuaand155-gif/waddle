@@ -306,7 +306,7 @@ const noteDemoMode = () => {
   if (demoNoticeShown) return;
   demoNoticeShown = true;
   showToast(session.offline
-    ? "Working offline — changes stay on this device."
+    ? "Working offline, changes stay on this device."
     : slug === DEMO_SLUG
       ? "This is the demo group: nothing here is saved. Make your own group to share it."
       : "Demo mode: add the database keys to share this workspace.");
